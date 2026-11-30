@@ -30,7 +30,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-PARTES = {"resnet": slice(0, 512), "color": slice(512, 640), "ambos": slice(0, 640)}
+# Las huellas son [red | color del torso (128)]. La red puede ser ResNet u OSNet (512) o DINOv2 (384):
+# por eso las partes se cuentan desde el final.
+PARTES = {"resnet": slice(0, -128), "red": slice(0, -128), "color": slice(-128, None), "ambos": slice(None)}
 LARGO_CAMPO = 105.0
 
 

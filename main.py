@@ -8,13 +8,14 @@ Fases (cada una guarda su resultado en outputs/<clip>/ y la siguiente lo lee):
     1. video       vídeo -> posiciones_todos.csv + homografia.csv     (YOLO + ByteTrack + homografía, GPU)
     2. huellas     -> embeddings.npy                                  (--reid: ResNet-18, OSNet o DINOv2, + color; GPU)
     3. equipos     -> equipos.csv + equipos.json                      (K-Means + KNN, sentido de ataque)
-    4. jugador     -> posiciones.csv                                  (re-identificación con galería y tau)
-    5. metricas    -> metricas.json + figuras                         (Alex)
-    6. informe     -> informe.md                                      (Pablo)
+    4. dorsales    -> dorsales.csv                                    (lector de dorsales; si existe models/dorsales.pt)
+    5. jugador     -> posiciones.csv                                  (re-identificación con galería, tau y dorsal)
+    6. metricas    -> metricas.json + figuras                         (Alex)
+    7. informe     -> informe.md                                      (Pablo)
 
 Con --desde se repite a partir de una fase reutilizando lo ya guardado, p. ej.
 --desde jugador para probar otro --track_id sin volver a pasar YOLO.
-Las fases 5 y 6 se saltan (con aviso) mientras no estén programadas.
+Las fases que no tienen su modelo o su código todavía se saltan con un aviso.
 """
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-FASES = ["video", "huellas", "equipos", "jugador", "metricas", "informe"]
+FASES = ["video", "huellas", "equipos", "dorsales", "jugador", "metricas", "informe"]
 TAU_POR_DEFECTO = 0.80        # calibrado con FAR/FRR en 2e57b9_0 (notebook 09)
 PESOS_RESNET = Path("models/resnet18-f37072fd.pth")
 
@@ -139,6 +140,21 @@ def fase_equipos(a, salida):
     return dict(sentido=sentido)
 
 
+def fase_dorsales(a, salida):
+    from src.dorsales import MODELO_DORSALES, LectorDorsales, dorsales_por_track
+    if not Path(MODELO_DORSALES).exists():
+        print(f"  (se salta: no está {MODELO_DORSALES}; entrénalo con tools/entrenar_dorsales.py)")
+        return dict(dorsales="sin modelo")
+    necesita(salida / "posiciones_todos.csv", "video")
+    todos = pd.read_csv(salida / "posiciones_todos.csv")
+    dev = None if a.device in ("0", "cuda") else a.device
+    dors = dorsales_por_track(a.video, todos, LectorDorsales(MODELO_DORSALES, dev), progreso=not a.silencio)
+    dors.to_csv(salida / "dorsales.csv", index=False)
+    n = int(dors.dorsal.notna().sum())
+    print(f"  Dorsal leído en {n} de {len(dors)} tracks")
+    return dict(tracks_con_dorsal=n)
+
+
 def fase_jugador(a, salida):
     from src.fase1_equipos import equipo_de_un_jugador
     from src.fase1_tracking import elegir_jugador_con_clic, seguir_jugador
@@ -171,10 +187,20 @@ def fase_jugador(a, salida):
     # 2. Seguirlo con la galería (re-identificación, #9)
     tau = tau_para(a, salida)
     # margen para cambiar de número: 0,3 con tau 0,80 (ResNet); con otro modelo, a la misma escala
-    seg = seguir_jugador(todos, embs, track_id, tau, frame_inicio=a.frame_inicio, margen_cambio=0.3 * tau / 0.80)
+    dorsales = None
+    if (salida / "dorsales.csv").exists():
+        d = pd.read_csv(salida / "dorsales.csv").dropna(subset=["dorsal"])
+        dorsales = {int(t): int(n) for t, n in zip(d.track_id, d.dorsal)}
+        if track_id in dorsales:
+            print(f"  Su dorsal: {dorsales[track_id]} (se usará para recuperarlo si se pierde)")
+        else:
+            print("  No se ha podido leer su dorsal: se sigue solo por apariencia")
+    seg = seguir_jugador(todos, embs, track_id, tau, frame_inicio=a.frame_inicio, margen_cambio=0.3 * tau / 0.80,
+                         dorsales=dorsales)
     cambios = seg[seg.cambio_id == 1]
     for r in cambios.itertuples():
-        print(f"  fotograma {r.frame}: el tracker le cambió el número → ahora es el {r.track_id}")
+        motivo = " (por su dorsal)" if getattr(r, "por_dorsal", 0) else ""
+        print(f"  fotograma {r.frame}: el tracker le cambió el número → ahora es el {r.track_id}{motivo}")
 
     # 3. Equipo y sentido de ataque
     equipo = equipo_de_un_jugador(eq, propio.head(50))
@@ -305,7 +331,7 @@ def main(argv=None):
 
     # Por defecto se empieza en la primera fase cuyo resultado falta
     salidas = {"video": "homografia.csv", "huellas": "embeddings.npy", "equipos": "equipos.json",
-               "jugador": None, "metricas": None, "informe": None}
+               "dorsales": "dorsales.csv", "jugador": None, "metricas": None, "informe": None}
     if a.desde is None:
         a.desde = next(f for f in FASES if salidas[f] is None or not (salida / salidas[f]).exists())
         if a.desde != "video":
@@ -319,6 +345,7 @@ def main(argv=None):
     textos = {"video": "Detectar jugadores y pasar el campo a metros (GPU, el paso más lento)",
               "huellas": "Huellas de apariencia de cada jugador (--reid + color)",
               "equipos": "Separar equipos y sentido de ataque",
+              "dorsales": "Leer dorsales",
               "jugador": "Seguir al jugador elegido (re-identificación)",
               "metricas": "Métricas y figuras", "informe": "Informe con el LLM"}
     t0 = time.time()

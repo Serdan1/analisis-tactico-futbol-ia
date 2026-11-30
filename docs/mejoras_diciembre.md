@@ -1,0 +1,82 @@
+# Mejoras de diciembre: re-identificación, dorsales, vídeos largos y más estadios
+
+> Parte de Dani. Objetivo: que la demo con un vídeo largo (10-15 min) funcione. Hoy el seguidor
+> prudente da por perdido al jugador si desaparece más de 0,5 s, y en un vídeo de televisión eso
+> pasa en el primer minuto (cortes de cámara, repeticiones, el jugador sale del plano).
+> Las cifras se rellenan al ejecutar cada herramienta en el PC con GPU.
+
+## 1. Modelos de re-identificación (propuesta del profesor: OSNet y modelos fundacionales)
+
+**Problema medido:** con ResNet-18 de ImageNet + color, la huella de un compañero de la misma camiseta
+está a 0,57 de la galería del jugador y la suya a 0,58-0,63. La red no sabe distinguir personas,
+solo objetos.
+
+**Qué se compara** (`src/reid_modelos.py`, `tools/comparar_reid.py`), cada uno solo y con el color del torso:
+
+| Modelo | Qué es |
+|---|---|
+| `resnet18` | ResNet-18 de ImageNet (lo que teníamos) |
+| `osnet_msmt17` | OSNet x1.0 (Zhou et al., ICCV 2019), red diseñada para re-identificar personas, entrenada con MSMT17 (peatones) |
+| `osnet_sportsmot` | OSNet x1.0 ajustada con SportsMOT (deportes) |
+| `osnet_soccernet` | OSNet x1.0 ajustada con recortes de SoccerNet |
+| `dinov2` | DINOv2 ViT-S/14 (Meta, 2023): modelo fundacional general, aprendido sin etiquetas; no es de re-ID |
+
+Pesos de OSNet: librería `reid` de Roboflow (versión fijada a 0.1.0). DINOv2: `timm`.
+
+**Prueba 1 (solo la huella):** cajas reales de SoccerNet (SNGS-116 a 125). Para cada jugador y momento,
+¿su huella se parece más a la suya de hace 2-10 s que a la de sus compañeros? Azar ≈ 1/11.
+
+| Modelo | Rank-1 entre todos | Rank-1 entre compañeros | AUC vs compañero | tau |
+|---|---|---|---|---|
+| *[pendiente: `python tools/comparar_reid.py`]* | | | | |
+
+**Prueba 2 (seguidor entero):** *[pendiente: `--seguimiento`]*
+
+Ojo al leer `osnet_soccernet`: se ajustó con recortes de SoccerNet; no sabemos si alguno de nuestros
+clips de evaluación estaba en su entrenamiento, así que su resultado podría ser optimista.
+
+## 2. Lectura de dorsales
+
+El dorsal es la única señal fiable para separar a dos compañeros, y la que permite recuperar al
+jugador tras un corte. También lo pide la métrica oficial GS-HOTA (sin él sacábamos 11,1 frente a 21,4).
+
+- `src/dorsales.py`: ResNet-18 con dos salidas (decenas: 0-9 o "ninguna"; unidades: 0-9). P(23) = P(2)·P(3).
+  Comparte lo aprendido entre números y puede leer números poco vistos.
+- Se entrena con los dorsales de SoccerNet (`tools/recortes_dorsales.py`, `tools/entrenar_dorsales.py`). SoccerNet
+  pone el dorsal al track entero, también cuando no se ve: etiquetas con ruido. Por eso no se decide por
+  un fotograma: cada track vota solo con los fotogramas legibles (probabilidad ≥ 0,6), con al menos 3, y
+  el ganador necesita el 60 % del voto.
+- Seguidor (`seguir_jugador(..., dorsales=)`): un track con otro dorsal nunca se acepta; uno con su dorsal se
+  acepta aunque lleve mucho tiempo perdido o haya habido un corte.
+- `main.py`: fase nueva `dorsales` (se salta si no existe `models/dorsales.pt`). `exportar_gsr` exporta el dorsal.
+
+| Medida (SNGS-116 a 125) | Resultado |
+|---|---|
+| Jugadores bien leídos con cajas reales | *[pendiente]* |
+| Tracks nuestros con dorsal / mal leídos | *[pendiente: `tools/evaluar_dorsales.py`]* |
+| Seguidor prudente sin → con dorsal (bien / de otro) | *[pendiente]* |
+| GS-HOTA oficial con dorsal | *[pendiente: `tools/gs_hota.py`]* |
+
+## 3. Vídeos largos de televisión
+
+- `src/planos.py`: detector de cortes de cámara por histograma de color. En plano continuo la distancia
+  entre fotogramas no pasa de 0,13 y un corte da ~0,8; umbral 0,35. En cada corte se reinician el tracker
+  (con números nuevos, sin repetir) y la homografía.
+- Cada plano se clasifica como de la cámara principal si la homografía es válida al menos la mitad del
+  tiempo y los jugadores son pequeños (≤ 25 % del alto de la imagen). Las posiciones de primeros planos,
+  banquillo o público se descartan. Un vídeo de un solo plano no se toca.
+- Huellas en float16 (15 min ≈ 0,65 GB en vez de 1,3 GB) y tiempo restante estimado durante el proceso.
+- **Límite:** las repeticiones con la cámara principal y los fundidos suaves no se detectan.
+
+## 4. Más estadios para el modelo de puntos
+
+El test final mostró 4,4 m de error en un estadio que el modelo no había visto. No usábamos el split
+*validation* de SoccerNet (58 clips). `tools/etiquetas_puntos_soccernet.py --split train valid` y
+`tools/entrenar_puntos.py --congelar --nombre congelado_v2`. Nunca se entrena con el split test.
+
+| Modelo de puntos | Error mediano 116-125 | Error SNGS-187 a 200 |
+|---|---|---|
+| congelado (train, 50 clips) | 1,14 m | 4,44 m |
+| congelado_v2 (train + valid) | *[pendiente]* | *[pendiente]* |
+
+Si se usa el test (126-200) para comparar v1 y v2, se dirá en la memoria que es una segunda mirada al test.

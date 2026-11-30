@@ -89,3 +89,16 @@ def test_dorsales_voto():
     assert votar(np.vstack([seguro] * 2 + [duda] * 20))[0] is None     # pocos fotogramas legibles
     otro = np.zeros(100); otro[18] = 0.9; otro[11] = 0.1
     assert votar(np.vstack([seguro] * 3 + [otro] * 3))[0] is None      # empate: no se decide
+
+
+def test_comparar_dorsales_con_verdad():
+    from evaluar_dorsales import comparar_con_verdad
+    cajas = dict(x1=[0, 100, 200], y1=[0, 0, 0], x2=[20, 120, 220], y2=[60, 60, 60])
+    todos = pd.concat([pd.DataFrame(dict(frame=f, track_id=[1, 2, 3], **cajas)) for f in range(10)],
+                      ignore_index=True)
+    verdad = pd.concat([pd.DataFrame(dict(frame=f, gt_id=[7, 8, 9], dorsal=["10", "4", None], **cajas))
+                        for f in range(10)], ignore_index=True)
+    dors = pd.DataFrame(dict(track_id=[1, 2, 3], dorsal=pd.array([10, 5, None], dtype="Int64")))
+    r = comparar_con_verdad(todos, verdad, dors)
+    assert (r["tracks"], r["leidos"], r["bien"], r["mal"]) == (2, 2, 1, 1)
+    assert r["tiempo_con_dorsal_bien_pct"] == 50.0

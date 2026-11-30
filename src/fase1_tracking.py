@@ -107,7 +107,8 @@ def calcular_embeddings(video, todos: pd.DataFrame, extractor,
     if not {"x1", "y1", "x2", "y2"} <= set(todos.columns):
         raise ValueError("posiciones_todos.csv no tiene las cajas: vuelve a ejecutar procesar_video")
     dim = getattr(extractor, "dim", 512)
-    embs = np.zeros((len(todos), dim + 128 if con_color else dim), np.float32)
+    # float16: la mitad de memoria (15 min de vídeo ~ 500.000 huellas); de sobra para comparar distancias
+    embs = np.zeros((len(todos), dim + 128 if con_color else dim), np.float16)
     por_frame = todos.reset_index(drop=True).groupby("frame").indices
     frames = sorted(por_frame)
     for k, (f, frame) in enumerate(fotogramas(video, frames)):
@@ -196,7 +197,7 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
                    frame_inicio: int | None = None, n_galeria: int = 5, sep_galeria: int = 5,
                    vel_max_ms: float = 10.0, margen_m: float = 3.0, radio_conflicto_m: float = 2.0,
                    fps: float = 25.0, margen_cambio: float = 0.3,
-                   max_hueco_s: float | None = 0.5) -> pd.DataFrame:
+                   max_hueco_s: float | None = 0.5, dorsales: dict | None = None) -> pd.DataFrame:
     """Sigue a UN jugador fotograma a fotograma usando su galería de apariencia.
 
     - Galería: huellas de los primeros `n_galeria` fotogramas del track elegido,
@@ -224,9 +225,16 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
       cogía a un compañero con la misma camiseta en el mismo fotograma en que
       el jugador perdía su número, antes de que el tracker le diera uno nuevo.
 
+    - Con `dorsales` ({track_id: dorsal}, de src.dorsales.dorsales_por_track):
+      * un track con un dorsal leído DISTINTO al del jugador nunca se acepta;
+      * un track con SU dorsal se acepta aunque lleve mucho tiempo perdido o haya
+        habido un corte de cámara (la apariencia sola no basta para eso). Es lo
+        que permite seguirlo en un vídeo largo.
+      El dorsal del jugador es el leído en el track elegido al principio.
+
     Devuelve una fila por fotograma: frame, t_s, track_id seguido (o -1),
-    x_m, y_m, valido, distancia a la galería, si hubo cambio de número y si
-    hubo conflicto.
+    x_m, y_m, valido, distancia a la galería, si hubo cambio de número, si
+    hubo conflicto y si se recuperó por el dorsal.
     """
     todos = todos.reset_index(drop=True)
     propio = todos[todos.track_id == track_id]
@@ -235,10 +243,16 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
     idx_gal = propio.index[::sep_galeria][:n_galeria]
     if len(idx_gal) == 0:
         raise ValueError(f"El track {track_id} no aparece")
-    galeria = embs[idx_gal]
+    galeria = embs[idx_gal].astype(np.float32)
 
     def dist_galeria(ix):
-        return np.linalg.norm(embs[ix][:, None, :] - galeria[None, :, :], axis=2).min(axis=1)
+        return np.linalg.norm(embs[ix].astype(np.float32)[:, None, :] - galeria[None, :, :], axis=2).min(axis=1)
+
+    dorsales = {int(k): int(v) for k, v in (dorsales or {}).items() if v is not None and not pd.isna(v)}
+    mi_dorsal = dorsales.get(int(track_id))
+
+    def dorsal_de(ids):
+        return np.array([dorsales.get(int(i), -1) for i in ids])
 
     actual, ultima_pos, ultimo_frame = track_id, None, None
     a_la_vez = set()          # números que han coincidido en la imagen con el jugador
@@ -249,10 +263,14 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
         if ultima_pos is not None and len(cand):
             radio = vel_max_ms * (f - ultimo_frame) / fps + margen_m
             cand = cand[np.hypot(cand.x_m - ultima_pos[0], cand.y_m - ultima_pos[1]) <= radio]
-        elegido, d_elegido, cambio, conflicto = None, np.nan, False, False
+        elegido, d_elegido, cambio, conflicto, por_dorsal = None, np.nan, False, False, False
+        if len(cand) and mi_dorsal is not None:
+            dd = dorsal_de(cand.track_id)
+            cand = cand[(dd == -1) | (dd == mi_dorsal) | (cand.track_id.to_numpy() == actual)]
         if len(cand):
             d = dist_galeria(cand.index.to_numpy())
             ids = cand.track_id.to_numpy()
+            suyo = (dorsal_de(ids) == mi_dorsal) if mi_dorsal is not None else np.zeros(len(ids), bool)
             mio = np.flatnonzero(ids == actual)
             if len(mio):
                 m = mio[0]
@@ -264,12 +282,18 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
                     mejor = grupo_conf[np.argmin(d[grupo_conf])]
                     if d[mejor] < d[m] - margen_cambio:
                         k = mejor
-            elif max_hueco_s is not None and ultimo_frame is not None and (f - ultimo_frame) > max_hueco_s * fps:
-                k = None          # perdido demasiado tiempo: mejor sin dato que el de otro
             else:
-                libres = np.flatnonzero(~np.isin(ids, list(a_la_vez)))
-                k = int(libres[np.argmin(d[libres])]) if len(libres) else None
-            if k is not None and d[k] <= tau:
+                libres = ~np.isin(ids, list(a_la_vez))
+                con_dorsal = np.flatnonzero(libres & suyo)
+                if len(con_dorsal):     # su dorsal: se recupera aunque haya pasado tiempo o un corte
+                    k = int(con_dorsal[np.argmin(d[con_dorsal])])
+                    por_dorsal = True
+                elif max_hueco_s is not None and ultimo_frame is not None and (f - ultimo_frame) > max_hueco_s * fps:
+                    k = None          # perdido demasiado tiempo: mejor sin dato que el de otro
+                else:
+                    libres = np.flatnonzero(libres)
+                    k = int(libres[np.argmin(d[libres])]) if len(libres) else None
+            if k is not None and (d[k] <= tau or suyo[k]):   # con su dorsal no hace falta parecerse
                 elegido, d_elegido = cand.iloc[k], float(d[k])
                 cambio = int(elegido.track_id) != actual
                 actual = int(elegido.track_id)
@@ -280,11 +304,11 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
             ultima_pos, ultimo_frame = (elegido.x_m, elegido.y_m), f
             filas.append(dict(frame=f, t_s=t_s, track_id=actual, x_m=elegido.x_m, y_m=elegido.y_m,
                               valido=1, distancia=round(d_elegido, 4), cambio_id=int(cambio),
-                              conflicto=int(conflicto)))
+                              conflicto=int(conflicto), por_dorsal=int(por_dorsal)))
         else:
             filas.append(dict(frame=f, t_s=t_s, track_id=-1, x_m=np.nan, y_m=np.nan, valido=0,
                               distancia=round(d_elegido, 4) if np.isfinite(d_elegido) else np.nan,
-                              cambio_id=0, conflicto=int(conflicto)))
+                              cambio_id=0, conflicto=int(conflicto), por_dorsal=0))
     return pd.DataFrame(filas)
 
 

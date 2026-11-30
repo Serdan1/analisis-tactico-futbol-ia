@@ -7,7 +7,8 @@ GS-HOTA evalúa a TODAS las personas del campo a la vez (como un tracker
 multi-objeto): para cada persona real, que haya una predicción a menos de 5 m
 en el campo, con el mismo número a lo largo del tiempo y con los mismos
 atributos: rol (player / goalkeeper / referee), equipo (left / right: el lado
-que defiende) y dorsal. Nosotros no leemos dorsales: se exporta jersey = null.
+que defiende) y dorsal. El dorsal sale de dorsales.csv (tools/evaluar_dorsales.py) si existe;
+si no, jersey = null.
 
 Una predicción por detección con posición válida:
     track_id     -> nuestro número de ByteTrack
@@ -36,6 +37,10 @@ def exportar_clip(carpeta, ruta_gt, ruta_salida) -> int:
     todos = pd.read_csv(carpeta / "posiciones_todos.csv")
     eq = pd.read_csv(carpeta / "equipos.csv")[["frame", "track_id", "equipo", "es_portero"]]
     sentido = json.load(open(carpeta / "equipos.json", encoding="utf-8")).get("sentido", {})
+    dorsal_de = {}
+    if (carpeta / "dorsales.csv").exists():
+        d = pd.read_csv(carpeta / "dorsales.csv").dropna(subset=["dorsal"])
+        dorsal_de = {int(k): str(int(v)) for k, v in zip(d.track_id, d.dorsal)}
     lado = {e: ("left" if s.get("ataca") == "derecha" else "right") for e, s in sentido.items()}
 
     d = todos.merge(eq, on=["frame", "track_id"], how="left")
@@ -53,7 +58,7 @@ def exportar_clip(carpeta, ruta_gt, ruta_salida) -> int:
         preds.append({
             "image_id": imagen_de[int(r.frame)], "track_id": int(r.track_id), "supercategory": "object",
             "category_id": CATEGORIA[rol], "confidence": 1.0,
-            "attributes": {"role": rol, "team": equipo, "jersey": None},
+            "attributes": {"role": rol, "team": equipo, "jersey": dorsal_de.get(int(r.track_id)) if rol != "referee" else None},
             "bbox_image": {"x": float(r.x1), "y": float(r.y1), "w": float(r.x2 - r.x1), "h": float(r.y2 - r.y1)},
             "bbox_pitch": punto,
         })

@@ -18,6 +18,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import time
+
 import cv2
 import numpy as np
 import pandas as pd
@@ -70,6 +72,9 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
                                     max_frames_reutilizar=max(1, round(fps / paso)),
                                     min_inliers=min_inliers, largo_m=largo_m, ancho_m=ancho_m)
     filas, diag = [], []
+    from .planos import DetectorCortes
+    cortes = DetectorCortes()
+    plano, desfase, max_id = 0, 0, -1     # números de track únicos en todo el vídeo aunque se reinicie
 
     escritor = None
     if video_control:
@@ -85,12 +90,21 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
         n_frame = inicio + i * paso
         t_s = n_frame / fps
 
+        # 0. ¿Corte de cámara? Números de track nuevos y homografía nueva
+        corte, d_corte = cortes(frame)
+        if corte:
+            plano += 1
+            tracker.reset()                  # el reset vuelve a numerar desde 0: se suma un desfase
+            desfase = max_id + 1
+            estimador.reiniciar()
+
         # 1. Homografía del fotograma
         kp_xy, kp_conf = puntos_campo(modelo_campo, frame, device)
         res = estimador.actualizar(kp_xy, kp_conf)
         diag.append(dict(frame=n_frame, t_s=round(t_s, 3), valida=int(res.valida),
                          reutilizada=int(res.reutilizada), n_puntos=res.n_puntos,
-                         n_inliers=res.n_inliers, error_cm=round(res.error_cm, 1)))
+                         n_inliers=res.n_inliers, error_cm=round(res.error_cm, 1),
+                         plano=plano, corte=int(corte), d_corte=d_corte))
 
         # 2. Detección y seguimiento (sin el balón)
         r = modelo_jug(frame, imgsz=imgsz, device=device, verbose=False)[0]
@@ -98,6 +112,9 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
         det = det[det.class_id != 0]
         det = tracker.update(det)
         det = det[det.tracker_id != -1]
+        if len(det):
+            det.tracker_id = det.tracker_id + desfase
+            max_id = max(max_id, int(det.tracker_id.max()))
 
         # 3. Pies de cada jugador -> metros
         xy_m = np.full((len(det), 2), np.nan, np.float32)
@@ -117,12 +134,27 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
         if escritor is not None:
             escritor.write(dibujar_control(frame, kp_xy, res, det, xy_m, validos, largo_m=largo_m, ancho_m=ancho_m))
         if progreso and (i % 25 == 0):
+            if i == 0:
+                t_inicio = time.time()
+            quedan = (time.time() - t_inicio) / max(i, 1) * (total - i) / 60 if i else float("nan")
             print(f"  fotograma {i}/{total}  puntos={res.n_puntos} inliers={res.n_inliers} "
-                  f"error={res.error_cm:.0f} cm  jugadores={len(det)}", flush=True)
+                  f"error={res.error_cm:.0f} cm  jugadores={len(det)}  planos={plano + 1}"
+                  + (f"  ~{quedan:.0f} min restantes" if i else ""), flush=True)
 
     if escritor is not None:
         escritor.release()
-    return pd.DataFrame(filas), pd.DataFrame(diag)
+    todos, diag = pd.DataFrame(filas), pd.DataFrame(diag)
+    if len(diag):
+        from .planos import clasificar_planos, quitar_planos_no_tacticos
+        planos = clasificar_planos(diag, todos, info.height, fps / paso)
+        if len(planos) > 1:          # un vídeo de un solo plano se deja como está
+            todos, diag = quitar_planos_no_tacticos(todos, diag, planos)
+            if progreso:
+                print(f"  {len(planos)} planos, {int(planos.tactico.sum())} de la cámara principal "
+                      f"({planos[planos.tactico].dur_s.sum():.0f} de {planos.dur_s.sum():.0f} s)")
+        else:
+            diag["tactico"] = 1
+    return todos, diag
 
 
 def posiciones_de_un_jugador(todos: pd.DataFrame, diag: pd.DataFrame, track_id: int,
