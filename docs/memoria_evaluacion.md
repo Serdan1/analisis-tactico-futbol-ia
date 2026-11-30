@@ -71,6 +71,9 @@ Configuración final congelada (modelo de puntos con backbone congelado, seguido
 | Sentido de ataque correcto | 20 de 25 | 8 de 14 | 28 de 39 |
 | Seguimiento (modo prudente): correcta | 29,8 % | 45,1 % | 35,3 % |
 | Seguimiento (modo prudente): de otro jugador | — | — | **6,0 %** |
+| Seguimiento con OSNet fútbol (final): correcta | **38,8 %** | 36,6 % | **38,0 %** |
+| Seguimiento con OSNet fútbol (final): de otro jugador | 4,9 % | 2,2 % | **3,9 %** |
+| Solo el número del tracker: correcta / de otro | 30,2 % / 2,9 % | 43,3 % / 5,3 % | 34,9 % / 3,7 % |
 
 **Lo que dice el test final:**
 
@@ -84,6 +87,9 @@ Configuración final congelada (modelo de puntos con backbone congelado, seguido
   centro de cada equipo ("poco fiable", y el programa lo avisa), y con un error de posición alto esa decisión falla.
 - **Equipos** se mantiene en 99 % en los 39 clips: es la parte más robusta.
 - El seguidor prudente da la posición **de otro jugador solo un 6 %** del tiempo: cuando no está seguro, no da dato.
+- Con las huellas de **OSNet ajustada con fútbol** (propuesta del profesor, ver [`bitacora.md`](bitacora.md), E15), el
+  seguidor acierta el 38,0 % del tiempo con un 3,9 % de otro jugador; en estadios parecidos, +9 puntos frente al tracker
+  solo. En el estadio nuevo sigue por debajo del tracker: ahí falla la posición.
 
 ### 2.5 Métrica oficial GS-HOTA
 

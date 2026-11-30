@@ -82,7 +82,7 @@ flowchart TB
     H --> I["E11 · Test final + métrica oficial<br/>⚠️ 1,4 m / 4,4 m otro estadio"]
     I --> J["E12-E13 · Medidas del campo<br/>e integración con Alex y Pablo"]
     J --> K["E14 · ¿Qué demo?<br/>vídeo largo → hace falta más"]
-    K --> L["E15 · OSNet (profesor) ✅ 49 % → 87,5 %<br/>seguidor ajustado: 41,2 % bien, 4,7 % otro"]
+    K --> L["E15 · OSNet (profesor) ✅ 49 % → 87,5 %<br/>test final: 38,0 % bien, 3,9 % otro<br/>(antes 35,3 % / 6,0 %)"]
     K --> M["E16 · Dorsales ⏳"]
     K --> N["E17 · Vídeos largos ⏳"]
     K --> O["E18 · Más estadios ⏳"]
@@ -621,8 +621,34 @@ eso el tracker solo sale 32,9 % y no 35,9 %.)
 ser lo que usa `main.py` por defecto (`--reid osnet_soccernet`, reglas en `SEGUIDOR` de `src/reid_modelos.py`). Con
 las huellas de ResNet se mantienen las reglas prudentes de E10.
 
-⏳ **Falta confirmarlo en el test final** (los 39 clips no usados para decidir):
-`python tools/evaluar_soccernet.py --saltar 10 --reid osnet_soccernet`. Es la cifra que irá a la memoria.
+**Test final** (los 39 clips no usados para decidir, una sola vez;
+`python tools/evaluar_soccernet.py --saltar 10 --reid osnet_soccernet`). Las posiciones y el tracker son exactamente
+los mismos que en el test de E11: solo cambian las huellas, los equipos y las reglas del seguidor.
+
+![Seguir a un jugador en el test final](figuras/test_final_reid.png)
+
+| Test final (media de clips) | Estadios parecidos (25) | Otro estadio (14) | Los 39 |
+|---|---|---|---|
+| Solo el tracker: bien / de otro | 30,2 % / 2,9 % | 43,3 % / 5,3 % | 34,9 % / 3,7 % |
+| ResNet + color, prudente (antes): bien | 29,8 % | 45,2 % | 35,3 % (6,0 % de otro) |
+| **OSNet fútbol, ajustado: bien / de otro** | **38,8 % / 4,9 %** | 36,6 % / 2,2 % | **38,0 % / 3,9 %** |
+| Clips en que OSNet sigue mejor que el tracker | 20 de 25 | 4 de 14 | 24 de 39 |
+| Equipos (con huellas de OSNet + color) | 98,9 % | 99,4 % | 99,1 % |
+
+**Lo que dice el test final:**
+- ✅ **En estadios parecidos a los de entrenamiento se confirma la mejora**: +9 puntos de tiempo bien frente al
+  tracker y frente a lo de antes (38,8 % frente a ~30 %), con un 4,9 % de otro jugador. Es la misma ganancia que en
+  validación: no la elegimos a la carta.
+- ❌ **En el otro estadio (el de la pista de atletismo) sigue peor que el tracker solo** (36,6 % frente a 43,3 %),
+  aunque se equivoca menos de jugador (2,2 % frente a 5,3 %). Es el estadio donde la posición falla (~4,4 m, E11):
+  el seguidor solo mira a candidatos que han podido llegar corriendo desde su última posición, y con posiciones que
+  saltan varios metros descarta al propio jugador. La ventaja de OSNet sobre el tracker baja cuanto peor es la
+  posición (correlación −0,48 entre el error de posición del clip y esa ventaja). Es una explicación probable, no
+  comprobada: comprobarla ajustando con estos clips sería usar el test para decidir.
+- ✅ **En total, OSNet es la mejor opción** (38,0 % bien, 3,9 % de otro frente a 35,3 % y 6,0 % de antes), y los
+  equipos no se resienten.
+- ⚠️ La mejora global es más modesta que en validación porque un tercio de los clips es de ese estadio. **Arreglar la
+  posición en estadios nuevos (E18) también ayudará a seguir al jugador.**
 
 ### E16 · Leer dorsales
 
@@ -725,7 +751,7 @@ dirá en la memoria que es una segunda mirada al test.
 | D17 | Demo en tres partes | Solo un vídeo de 15 min | Hoy el vídeo largo fallaría; hay que enseñar lo que sí funciona | E14 |
 | D18 | OSNet (propuesta del profesor); fútbol y deportes sin color | Seguir con ResNet + color | 48,9 → 87,5 % entre compañeros; seguidor 42,4 % bien / 4,5 % otro | `reid_prueba1.png`, `reid_prueba2.png` |
 | D18b | Ajustar tau y reglas del seguidor con el seguidor entero | Usar el tau de la prueba 1 | El tau de reconocer no es el de seguir: el prudente quedaba por debajo del tracker solo | E15 |
-| D18c | Con OSNet fútbol: tau 0,558, sin límite de tiempo perdido, sin confiar en el tracker; por defecto en `main.py` | Seguidor prudente (0,5 s) | Criterio fijado antes: más tiempo bien con menos de un 5 % de otro → 41,2 % / 4,7 % | `ajuste_seguidor.png` |
+| D18c | Con OSNet fútbol: tau 0,558, sin límite de tiempo perdido, sin confiar en el tracker; por defecto en `main.py` | Seguidor prudente (0,5 s) | Criterio fijado antes: más tiempo bien con menos de un 5 % de otro → 41,2 % / 4,7 % en validación; **38,0 % / 3,9 % en el test final** (antes 35,3 % / 6,0 %) | `ajuste_seguidor.png`, `test_final_reid.png` |
 | D19 | Leer dorsales y usarlos para recuperar al jugador | Solo apariencia | Única señal que separa compañeros tras un corte | E16 |
 | D20 | Detectar cortes y descartar planos no tácticos | Tratar el vídeo como un plano | El tracker mezclaría personas entre planos | E17 |
 | D21 | Reentrenar con train + validation, nunca con test | Reentrenar con el test | El test tiene que seguir sin verse | E18 |
@@ -734,7 +760,7 @@ dirá en la memoria que es una segunda mirada al test.
 
 | Qué | Cifra | Por qué | Qué lo ataca |
 |---|---|---|---|
-| Seguir a un jugador todo el tiempo | 36 % de cobertura (42,4 % con OSNet fútbol) | El tracker lo pierde; la huella no separaba compañeros | E15 (OSNet), E16 (dorsales) |
+| Seguir a un jugador todo el tiempo | Test final: 38,0 % bien con OSNet (35,3 % antes); 38,8 % en estadios parecidos | El tracker lo pierde; la huella no separaba compañeros; en estadios nuevos, la posición falla | E15 (OSNet), E16 (dorsales), E18 |
 | Generalizar a todos los estadios | 4,4 m en uno con pista de atletismo | El modelo de puntos vio pocos estadios | E18 |
 | Métrica oficial completa | GS-HOTA 11,1 (base 22,3) | No leemos dorsales | E16 |
 | Sentido de ataque sin portero | 28 de 39 | Por el centro del equipo es poco fiable | Se puede forzar a mano |

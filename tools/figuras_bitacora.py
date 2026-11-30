@@ -181,6 +181,32 @@ def ajuste_seguidor():
     guardar(fig, "ajuste_seguidor.png")
 
 
+def test_final_reid():
+    """tools/evaluar_soccernet.py --saltar 10 (--reid osnet_soccernet), 39 clips de test, media de clips."""
+    grupos = ["Estadios parecidos\n(SNGS-126 a 150, 25 clips)", "Otro estadio\n(SNGS-187 a 200, 14 clips)",
+              "Los 39 clips"]
+    tracker = [(30.2, 2.9), (43.3, 5.3), (34.9, 3.7)]
+    resnet = [(29.8, None), (45.2, None), (35.3, 6.0)]
+    osnet = [(38.8, 4.9), (36.6, 2.2), (38.0, 3.9)]
+    x = np.arange(3); w = 0.26
+    fig, ax = plt.subplots(figsize=(8, 3.8))
+    for k, (serie, nombre, c) in enumerate([(tracker, "solo el tracker", GRIS), (resnet, "ResNet + color, prudente", AZUL),
+                                            (osnet, "OSNet fútbol, ajustado", NARANJA)]):
+        xs = x + (k - 1) * w
+        ax.bar(xs, [s[0] for s in serie], w * 0.92, color=c, label=nombre)
+        for xi, (b, o) in zip(xs, serie):
+            ax.text(xi, b + 0.8, coma(b, 1), ha="center", fontsize=8, color=TEXTO)
+            if o is not None:
+                ax.text(xi, 2, f"otro\n{coma(o, 1)}", ha="center", fontsize=7, color="white")
+    ax.set_xticks(x, grupos)
+    ax.set_ylim(0, 55)
+    ax.set_ylabel("posición correcta (%, media de clips)")
+    ax.set_title("Seguir a un jugador en el test final")
+    ax.legend(frameon=False, ncols=3, loc="upper center", bbox_to_anchor=(0.5, -0.2))
+    ax.yaxis.grid(True)
+    guardar(fig, "test_final_reid.png")
+
+
 def medidas_campo():
     """tests/test_medidas_campo.py y simulación de la bitácora: plantilla de 105 x 68 sobre otro campo."""
     campos = ["103 x 67", "101 x 68\n(como Anfield)", "100 x 64", "110 x 75"]
@@ -222,5 +248,5 @@ def suavizado():
 
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, medidas_campo, suavizado):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, medidas_campo, suavizado):
         f()
