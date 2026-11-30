@@ -61,6 +61,18 @@ def quitar_color(embs: np.ndarray) -> np.ndarray:
 # Depende del modelo: se calibra con tools/comparar_reid.py y se guarda en models/tau_reid.json.
 TAU_RESNET = 0.80
 RUTA_TAUS = "models/tau_reid.json"
+TAU_CONOCIDOS = {"resnet18+color": TAU_RESNET,    # FAR/FRR en 2e57b9_0 (notebook 09)
+                 "osnet_soccernet": 0.558}        # prueba 1 de comparar_reid.py (SNGS-116 a 125)
+
+# Reglas del seguidor para cada modelo, elegidas con el seguidor entero en SNGS-116 a 125
+# (tools/ajustar_seguidor.py). Criterio fijado ANTES de ver los resultados: el que más tiempo
+# sigue bien al jugador con menos de un 5 % de posiciones de otro jugador.
+# - resnet18: prudente (E10). Su huella no separa compañeros: mejor no recuperar tras 0,5 s.
+# - osnet_soccernet: tau 0,558, sin límite de tiempo perdido, sin confiar_tracker
+#   -> 41,2 % bien, 4,7 % de otro (prudente: 26,5 % / 0,8 %). Su huella sí separa compañeros.
+SEGUIDOR = {"resnet18": dict(max_hueco_s=0.5, confiar_tracker=False),
+            "osnet_soccernet": dict(max_hueco_s=None, confiar_tracker=False)}
+SEGUIDOR_POR_DEFECTO = dict(max_hueco_s=0.5, confiar_tracker=False)
 
 
 def tau_de(modelo: str) -> float | None:
@@ -71,11 +83,22 @@ def tau_de(modelo: str) -> float | None:
     import json
     from pathlib import Path
     clave = variante(modelo)
+    if clave in TAU_CONOCIDOS:
+        return TAU_CONOCIDOS[clave]
     if Path(RUTA_TAUS).exists():
         taus = json.loads(Path(RUTA_TAUS).read_text(encoding="utf-8"))
         if clave in taus:
             return float(taus[clave])
-    return TAU_RESNET if modelo == "resnet18" else None
+    return None
+
+
+def reglas_seguidor(modelo: str, tau: float | None = None) -> dict:
+    """tau y reglas de seguir_jugador para las huellas de `modelo` (ver SEGUIDOR)."""
+    tau = tau if tau is not None else tau_de(modelo)
+    if tau is None:
+        raise ValueError(f"No hay tau para '{modelo}': calíbralo con tools/comparar_reid.py")
+    # margen para cambiar de número en un cruce: 0,3 con tau 0,80 (ResNet), a la misma escala con otro modelo
+    return dict(tau=tau, margen_cambio=0.3 * tau / TAU_RESNET, **SEGUIDOR.get(modelo, SEGUIDOR_POR_DEFECTO))
 
 
 def _normalizar(e: np.ndarray) -> np.ndarray:

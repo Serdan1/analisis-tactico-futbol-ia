@@ -110,18 +110,18 @@ def fase_huellas(a, salida):
     return dict(huellas=int(len(embs)), reid=a.reid)
 
 
-def tau_para(a, salida) -> float:
-    """--tau si se ha dado; si no, el calibrado para el modelo con que se hicieron las huellas."""
-    from src.reid_modelos import tau_de
-    if a.tau is not None:
-        return a.tau
+def modelo_de_huellas(salida) -> str:
     ruta = salida / "huellas.json"
-    modelo = json.load(open(ruta, encoding="utf-8"))["modelo"] if ruta.exists() else "resnet18"
-    tau = tau_de(modelo)
-    if tau is None:
-        raise ErrorPipeline(f"No hay tau calibrado para las huellas de '{modelo}'. "
-                            "Calíbralo con tools/comparar_reid.py o pásalo con --tau.")
-    return tau
+    return json.load(open(ruta, encoding="utf-8"))["modelo"] if ruta.exists() else "resnet18"
+
+
+def reglas_para(a, salida) -> dict:
+    """tau y reglas del seguidor para el modelo con que se hicieron las huellas (--tau manda sobre el tau)."""
+    from src.reid_modelos import reglas_seguidor
+    try:
+        return reglas_seguidor(modelo_de_huellas(salida), a.tau)
+    except ValueError as e:
+        raise ErrorPipeline(f"{e} o pásalo con --tau.")
 
 
 def fase_equipos(a, salida):
@@ -185,10 +185,13 @@ def fase_jugador(a, salida):
                             f"En el primer fotograma están: {primeros}. Prueba con --clic.")
 
     # 2. Seguirlo con la galería (re-identificación, #9)
-    tau = tau_para(a, salida)
     from src.reid_modelos import huella_reid
-    ruta_h = salida / "huellas.json"
-    modelo_reid = json.load(open(ruta_h, encoding="utf-8"))["modelo"] if ruta_h.exists() else "resnet18"
+    modelo_reid = modelo_de_huellas(salida)
+    reglas = reglas_para(a, salida)
+    tau = reglas.pop("tau")
+    print(f"  Huellas: {modelo_reid} · tau {tau:.3f} · "
+          + ("sin límite de tiempo perdido" if reglas["max_hueco_s"] is None
+             else f"no se recupera tras {reglas['max_hueco_s']} s perdido"))
     embs = huella_reid(embs, modelo_reid)
     # margen para cambiar de número: 0,3 con tau 0,80 (ResNet); con otro modelo, a la misma escala
     dorsales = None
@@ -199,8 +202,7 @@ def fase_jugador(a, salida):
             print(f"  Su dorsal: {dorsales[track_id]} (se usará para recuperarlo si se pierde)")
         else:
             print("  No se ha podido leer su dorsal: se sigue solo por apariencia")
-    seg = seguir_jugador(todos, embs, track_id, tau, frame_inicio=a.frame_inicio, margen_cambio=0.3 * tau / 0.80,
-                         dorsales=dorsales)
+    seg = seguir_jugador(todos, embs, track_id, tau, frame_inicio=a.frame_inicio, dorsales=dorsales, **reglas)
     cambios = seg[seg.cambio_id == 1]
     for r in cambios.itertuples():
         motivo = " (por su dorsal)" if getattr(r, "por_dorsal", 0) else ""
@@ -307,9 +309,10 @@ def main(argv=None):
     ap.add_argument("--min_inliers", type=int, default=4, help="inliers mínimos para aceptar una homografía")
     ap.add_argument("--tau", type=float, default=None,
                     help="umbral de re-identificación (por defecto, el calibrado para el modelo de --reid)")
-    ap.add_argument("--reid", default="resnet18",
+    ap.add_argument("--reid", default="osnet_soccernet",
                     choices=["resnet18", "osnet_msmt17", "osnet_sportsmot", "osnet_soccernet", "dinov2"],
-                    help="modelo para las huellas de apariencia (fase huellas)")
+                    help="modelo para las huellas de apariencia (fase huellas). Por defecto OSNet ajustada con "
+                         "fútbol: 87,5 %% entre compañeros frente al 48,9 %% de ResNet (docs/bitacora.md, E15)")
     ap.add_argument("--device", default=None, help="cuda o cpu (por defecto, cuda si hay GPU)")
     ap.add_argument("--silencio", action="store_true", help="menos mensajes de progreso")
     a = ap.parse_args(argv)

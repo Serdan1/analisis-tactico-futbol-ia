@@ -144,6 +144,43 @@ def reid_prueba2():
     guardar(fig, "reid_prueba2.png")
 
 
+def ajuste_seguidor():
+    """tools/ajustar_seguidor.py, osnet_soccernet sin color, SNGS-116 a 125 (24 combinaciones)."""
+    # (tau, hueco, confiar, bien, otro)
+    r = [(0.502, "0,5 s", 0, 22.4, 0.5), (0.502, "0,5 s", 1, 32.4, 1.6), (0.502, "2 s", 0, 25.0, 0.9),
+         (0.502, "2 s", 1, 36.7, 2.3), (0.502, "sin límite", 0, 33.4, 3.0), (0.502, "sin límite", 1, 46.6, 11.0),
+         (0.558, "0,5 s", 0, 26.5, 0.8), (0.558, "0,5 s", 1, 32.9, 3.0), (0.558, "2 s", 0, 30.6, 1.1),
+         (0.558, "2 s", 1, 38.2, 4.7), (0.558, "sin límite", 0, 41.2, 4.7), (0.558, "sin límite", 1, 48.7, 15.4),
+         (0.642, "0,5 s", 0, 30.9, 1.2), (0.642, "0,5 s", 1, 33.6, 3.3), (0.642, "2 s", 0, 35.7, 3.4),
+         (0.642, "2 s", 1, 38.5, 8.7), (0.642, "sin límite", 0, 44.8, 11.9), (0.642, "sin límite", 1, 46.2, 23.1),
+         (0.725, "0,5 s", 0, 33.5, 1.6), (0.725, "0,5 s", 1, 34.2, 3.1), (0.725, "2 s", 0, 39.5, 6.8),
+         (0.725, "2 s", 1, 39.8, 11.1), (0.725, "sin límite", 0, 44.7, 19.2), (0.725, "sin límite", 1, 43.4, 28.6)]
+    color = {"0,5 s": AZUL, "2 s": NARANJA, "sin límite": AQUA}
+    fig, ax = plt.subplots(figsize=(8, 4.2))
+    ax.axvspan(5, 30, color="#f6f6f6", zorder=0)
+    ax.axvline(5, color=TEXTO2, ls="--", lw=1)
+    ax.text(29.5, 21.5, "más de un 5 % de otro jugador: fuera del criterio", fontsize=8, color=TEXTO2,
+            ha="right", va="bottom")
+    for hueco, c in color.items():
+        for confiar, marca in ((0, "o"), (1, "^")):
+            pts = [x for x in r if x[1] == hueco and x[2] == confiar]
+            ax.scatter([x[4] for x in pts], [x[3] for x in pts], color=c, marker=marca, s=55,
+                       edgecolor="white", linewidth=1.5, zorder=3,
+                       label=f"perdido máx. {hueco} · {'confiar en el tracker' if confiar else 'sin confiar'}")
+    ax.scatter([4.7], [41.2], s=260, facecolor="none", edgecolor=TEXTO, linewidth=1.5, zorder=4)
+    ax.annotate("elegida: tau 0,558, sin límite\n41,2 % bien · 4,7 % otro", (4.7, 41.2), xytext=(13, 31),
+                fontsize=8, color=TEXTO, arrowprops=dict(arrowstyle="-", color=TEXTO2))
+    ax.scatter([2.1], [32.9], marker="s", s=60, color=GRIS, zorder=3, label="solo el tracker")
+    ax.set_xlabel("posición de OTRO jugador (%)")
+    ax.set_ylabel("posición correcta (%)")
+    ax.set_xlim(0, 30)
+    ax.set_title("Ajuste del seguidor con OSNet fútbol · 24 combinaciones")
+    ax.legend(frameon=False, fontsize=7.5, loc="upper center", ncols=2, bbox_to_anchor=(0.5, -0.16))
+    ax.grid(True)
+    fig.set_size_inches(8, 5.2)
+    guardar(fig, "ajuste_seguidor.png")
+
+
 def medidas_campo():
     """tests/test_medidas_campo.py y simulación de la bitácora: plantilla de 105 x 68 sobre otro campo."""
     campos = ["103 x 67", "101 x 68\n(como Anfield)", "100 x 64", "110 x 75"]
@@ -185,5 +222,5 @@ def suavizado():
 
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, medidas_campo, suavizado):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, medidas_campo, suavizado):
         f()

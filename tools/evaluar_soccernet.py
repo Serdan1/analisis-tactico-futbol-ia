@@ -21,8 +21,15 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main as sistema                                   # noqa: E402
 from src.evaluacion_soccernet import evaluar_clip         # noqa: E402
+from src.reid_modelos import COLOR_EN_REID, MODELOS_REID, reglas_seguidor  # noqa: E402
 
 ORIGEN = Path("data/soccernet/SN-GSR-2025")
+
+
+def modelo_de(carpeta: Path) -> str:
+    """Modelo con que se hicieron las huellas de un clip (antes de huellas.json, siempre ResNet)."""
+    ruta = carpeta / "huellas.json"
+    return json.load(open(ruta, encoding="utf-8"))["modelo"] if ruta.exists() else "resnet18"
 
 
 def a_mp4(clip: str) -> Path:
@@ -64,6 +71,9 @@ def main():
     ap.add_argument("--solo_evaluar", action="store_true", help="no ejecutar main.py: solo evaluar lo que ya hay")
     ap.add_argument("--sin_reid", action="store_true", help="no evaluar el seguimiento de cada jugador (más rápido)")
     ap.add_argument("--max_jugadores", type=int, default=None, help="seguir como mucho N jugadores por clip")
+    ap.add_argument("--reid", choices=list(MODELOS_REID), default=None,
+                    help="rehacer huellas y equipos con este modelo (sin volver a pasar YOLO) y evaluar con "
+                         "sus reglas del seguidor; los resultados van a un csv aparte")
     a = ap.parse_args()
 
     if not a.clips:
@@ -82,10 +92,20 @@ def main():
         t0 = time.time()
         try:
             video = a_mp4(clip)
+            carpeta = Path("outputs") / clip
             if not a.solo_evaluar:
-                if sistema.main(["--video", str(video).replace("\\", "/"), "--hasta", "equipos", "--silencio"]) != 0:
+                args = ["--video", str(video).replace("\\", "/"), "--hasta", "equipos", "--silencio"]
+                if a.reid:
+                    args += ["--reid", a.reid]
+                    if (carpeta / "posiciones_todos.csv").exists() and modelo_de(carpeta) != a.reid:
+                        args += ["--desde", "huellas"]          # sin volver a pasar YOLO
+                if sistema.main(args) != 0:
                     print("  ✗ main.py ha fallado en este clip: se salta"); continue
-            r = evaluar_clip(Path("outputs") / clip, ORIGEN / clip / "Labels-GameState.json",
+            modelo = modelo_de(carpeta)
+            reglas = reglas_seguidor(modelo)
+            tau = reglas.pop("tau")
+            r = evaluar_clip(carpeta, ORIGEN / clip / "Labels-GameState.json", tau=tau, seguir_kw=reglas,
+                             usar_color=COLOR_EN_REID.get(modelo, True),
                              con_reid=not a.sin_reid, max_jugadores=a.max_jugadores)
         except KeyboardInterrupt:
             print("\nParado. Lo calculado está guardado: vuelve a ejecutar para seguir."); break
@@ -101,6 +121,8 @@ def main():
         df = pd.DataFrame(filas)
         Path("outputs").mkdir(exist_ok=True)
         nombre = "outputs/soccernet_resultados.csv" if not a.saltar else f"outputs/soccernet_resultados_desde{a.saltar}.csv"
+        if a.reid:
+            nombre = nombre.replace(".csv", f"_{a.reid}.csv")
         df.to_csv(nombre, index=False)
         print("\n" + df[["clip", "error_mediana_m", "error_p95_m", "detectadas_pct", "cambios_numero",
                          "equipos_acierto_pct", "sentido_ok", "reid_bien_pct", "reid_otro_pct",
