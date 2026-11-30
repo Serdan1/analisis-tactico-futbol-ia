@@ -26,9 +26,32 @@ Pesos de OSNet: librería `reid` de Roboflow (versión fijada a 0.1.0). DINOv2: 
 **Prueba 1 (solo la huella):** cajas reales de SoccerNet (SNGS-116 a 125). Para cada jugador y momento,
 ¿su huella se parece más a la suya de hace 2-10 s que a la de sus compañeros? Azar ≈ 1/11.
 
-| Modelo | Rank-1 entre todos | Rank-1 entre compañeros | AUC vs compañero | tau |
-|---|---|---|---|---|
-| *[pendiente: `python tools/comparar_reid.py`]* | | | | |
+Resultado (`python tools/comparar_reid.py`, 10 clips, azar entre compañeros 11,7 %):
+
+| Modelo | Rank-1 entre todos | Rank-1 entre compañeros | AUC vs compañero | AUC vs rival | tau |
+|---|---|---|---|---|---|
+| **osnet_soccernet** | **87,1 %** | **87,5 %** | **0,842** | 0,967 | 0,558 |
+| osnet_soccernet + color | 83,4 % | 84,0 % | 0,788 | 0,976 | 0,506 |
+| osnet_sportsmot | 74,8 % | 75,5 % | 0,708 | 0,938 | 0,562 |
+| osnet_sportsmot + color | 72,0 % | 72,5 % | 0,673 | 0,966 | 0,568 |
+| osnet_msmt17 + color | 53,0 % | 53,7 % | 0,543 | 0,950 | 0,637 |
+| dinov2 + color | 51,1 % | 51,7 % | 0,523 | 0,926 | 0,635 |
+| osnet_msmt17 | 48,1 % | 49,3 % | 0,513 | 0,893 | 0,651 |
+| dinov2 | 45,7 % | 49,1 % | 0,497 | 0,629 | 0,524 |
+| resnet18 + color (lo que usábamos) | 48,4 % | 48,9 % | 0,507 | 0,941 | 0,593 |
+| resnet18 | 41,0 % | 42,1 % | 0,466 | 0,710 | 0,533 |
+
+**Lectura:**
+- Un modelo de re-identificación ajustado con fútbol casi **duplica** el acierto entre compañeros
+  (48,9 → 87,5 %). La AUC frente a un compañero pasa de 0,51 (azar: nuestra huella no los separaba) a 0,84.
+- **Lo que importa es el dominio, no solo que sea "de re-ID"**: la misma red OSNet entrenada con peatones
+  (MSMT17) apenas mejora a la ResNet (53,7 frente a 48,9 %); con deportes, 75,5 %; con fútbol, 87,5 %.
+- **Un modelo fundacional general (DINOv2) no basta**: 51,7 %, como la ResNet. Sus rasgos son buenos para
+  "qué objeto es", no para "qué persona concreta es" con la misma ropa.
+- **El color del torso ayuda a las redes genéricas y estorba a las de deportes**: es igual para todo el
+  equipo, así que no distingue compañeros y diluye lo que sí los distingue. El sistema usa cada modelo
+  en su mejor variante (`COLOR_EN_REID` en `src/reid_modelos.py`). Para equipos se sigue usando el color.
+- Frente a rivales todos los modelos con color van bien (AUC ≥ 0,93): el problema siempre fueron los compañeros.
 
 **Prueba 2 (seguidor entero):** *[pendiente: `--seguimiento`]*
 
