@@ -20,6 +20,9 @@ Vídeo ──► Fase 1: detección y seguimiento ──► posiciones.csv
 | Alex ([@alex6036](https://github.com/alex6036)) | Métricas, sprints y visualizaciones | `posiciones.csv` → `metricas.json` + figuras |
 | Pablo ([@pablousky4](https://github.com/pablousky4)) | Clips, frames marcados a mano y Fase 3 (LLM + verificador) | `metricas.json` → informe |
 
+**Qué se ha hecho, por qué, con qué resultados y qué decisiones se han tomado:** [`docs/bitacora.md`](docs/bitacora.md)
+(con diagramas y evidencias). Las cifras de evaluación para la memoria: [`docs/memoria_evaluacion.md`](docs/memoria_evaluacion.md).
+
 El plan completo, con fechas y el porqué de cada tarea, está en [`docs/Plan_de_trabajo_equipo.pdf`](docs/Plan_de_trabajo_equipo.pdf). La explicación técnica de cada pieza está en [`docs/Guia_estudio_proyecto_IA_futbol.pdf`](docs/Guia_estudio_proyecto_IA_futbol.pdf).
 
 ## Hitos

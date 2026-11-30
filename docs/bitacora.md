@@ -1,0 +1,689 @@
+# Bitácora del proyecto · parte de Dani (vídeo → posiciones del jugador)
+
+> **Qué es este documento.** El registro de todo lo que se ha hecho en la parte de visión del proyecto: en cada
+> etapa, **por qué** se hizo, **qué** se hizo, **qué evidencia** hay, **qué se logró y qué no**, y **qué se decidió**
+> para seguir (y por qué). Sirve para la memoria, para la defensa y para que Alex y Pablo sepan de dónde sale cada
+> cosa. Se actualiza en cada paso.
+>
+> Las cifras detalladas y las tablas por clip están en [`memoria_evaluacion.md`](memoria_evaluacion.md),
+> [`evaluacion_clips.md`](evaluacion_clips.md) y [`mejoras_diciembre.md`](mejoras_diciembre.md).
+> Las gráficas de resultados se rehacen con `python tools/figuras_bitacora.py`.
+> Por el acuerdo de uso de SoccerNet, aquí no hay ninguna imagen de sus vídeos: solo gráficas de nuestros números
+> y fotogramas del clip de desarrollo (el mismo vídeo de ejemplo de Roboflow que hay en `docs/demo_roboflow/`).
+
+**Leyenda:** ✅ logrado · ⚠️ logrado en parte · ❌ no logrado · 🔀 decisión · ⏳ en marcha
+
+## Índice
+
+1. [El sistema en una imagen](#1-el-sistema-en-una-imagen)
+2. [El camino seguido](#2-el-camino-seguido)
+3. [Etapas](#3-etapas)
+   - [E1 · Detectar y seguir jugadores](#e1--detectar-y-seguir-jugadores)
+   - [E2 · Pasar de píxeles a metros (homografía)](#e2--pasar-de-píxeles-a-metros-homografía)
+   - [E3 · Seguir a UN jugador aunque cambie de número (re-identificación)](#e3--seguir-a-un-jugador-aunque-cambie-de-número-re-identificación)
+   - [E4 · Separar los equipos y saber hacia dónde ataca cada uno](#e4--separar-los-equipos-y-saber-hacia-dónde-ataca-cada-uno)
+   - [E5 · Todo junto: `main.py`](#e5--todo-junto-mainpy)
+   - [E6 · ¿Funciona fuera del clip de desarrollo?](#e6--funciona-fuera-del-clip-de-desarrollo)
+   - [E7 · Evaluación con la verdad de SoccerNet](#e7--evaluación-con-la-verdad-de-soccernet)
+   - [E8 · Diagnóstico: ¿de dónde salen los 7,8 m de error?](#e8--diagnóstico-de-dónde-salen-los-78-m-de-error)
+   - [E9 · Reentrenar el modelo de puntos del campo](#e9--reentrenar-el-modelo-de-puntos-del-campo)
+   - [E10 · Seguidor prudente](#e10--seguidor-prudente)
+   - [E11 · Test final y métrica oficial (GS-HOTA)](#e11--test-final-y-métrica-oficial-gs-hota)
+   - [E12 · No todos los campos miden 105 × 68](#e12--no-todos-los-campos-miden-105--68)
+   - [E13 · Integración con las partes de Alex y Pablo](#e13--integración-con-las-partes-de-alex-y-pablo)
+   - [E14 · Cómo demostrar que funciona (la demo)](#e14--cómo-demostrar-que-funciona-la-demo)
+   - [E15 · Re-identificación con OSNet y modelos fundacionales](#e15--re-identificación-con-osnet-y-modelos-fundacionales)
+   - [E16 · Leer dorsales](#e16--leer-dorsales)
+   - [E17 · Vídeos largos de televisión](#e17--vídeos-largos-de-televisión)
+   - [E18 · Más estadios para el modelo de puntos](#e18--más-estadios-para-el-modelo-de-puntos)
+4. [Registro de decisiones](#4-registro-de-decisiones)
+5. [Lo que no hemos logrado (todavía)](#5-lo-que-no-hemos-logrado-todavía)
+6. [Cómo reproducir cada evidencia](#6-cómo-reproducir-cada-evidencia)
+
+---
+
+## 1. El sistema en una imagen
+
+```mermaid
+flowchart LR
+    V["🎥 Vídeo de TV"] --> F1
+    subgraph DANI["Parte de Dani: vídeo → posiciones"]
+        F1["1 · video<br/>YOLO + ByteTrack<br/>+ homografía"] --> F2["2 · huellas<br/>ResNet / OSNet<br/>+ color del torso"]
+        F2 --> F3["3 · equipos<br/>K-Means → KNN<br/>+ sentido de ataque"]
+        F3 --> F4["4 · dorsales<br/>lector de dorsales<br/>(si hay modelo)"]
+        F4 --> F5["5 · jugador<br/>re-identificación<br/>con galería, tau y dorsal"]
+    end
+    F5 -->|"posiciones.csv"| F6["6 · métricas y figuras<br/>(Alex)"]
+    F6 -->|"metricas.json"| F7["7 · informe con LLM<br/>(Pablo)"]
+    F7 --> I["📄 informe.md"]
+```
+
+Cada fase guarda su resultado en `outputs/<clip>/` y la siguiente lo lee. Así se puede repetir solo una parte
+(`--desde jugador` para probar otro jugador sin volver a pasar YOLO, que es lo lento). El contrato entre las tres
+partes son dos ficheros: `posiciones.csv` (de Dani a Alex) y `metricas.json` (de Alex a Pablo), descritos en
+[`formatos.md`](formatos.md).
+
+![Imagen de la cámara y los mismos jugadores en el campo, en metros](figuras/pixel_a_metros.png)
+
+*Lo que hace la parte de Dani, en un fotograma del clip de desarrollo: de la imagen de la cámara (izquierda) a la
+posición de cada jugador en el campo en metros (derecha).*
+
+## 2. El camino seguido
+
+```mermaid
+flowchart TB
+    A["E1-E5 · Construir el sistema<br/>con un clip de desarrollo"] --> B{"¿Funciona fuera<br/>de ese clip?"}
+    B -->|"E6: otro clip, a ojo"| C["Parece que sí"]
+    C --> D["E7 · Medirlo de verdad:<br/>SoccerNet, con la posición real"]
+    D --> E["❌ 7,8 m de error"]
+    E --> F["E8 · Diagnóstico en 3 pruebas"]
+    F --> G["E9 · Reentrenar el modelo de puntos<br/>✅ 1,14 m"]
+    G --> H["E10 · Seguidor prudente<br/>✅ de 38 % a 4 % con otro jugador"]
+    H --> I["E11 · Test final + métrica oficial<br/>⚠️ 1,4 m / 4,4 m otro estadio"]
+    I --> J["E12-E13 · Medidas del campo<br/>e integración con Alex y Pablo"]
+    J --> K["E14 · ¿Qué demo?<br/>vídeo largo → hace falta más"]
+    K --> L["E15 · OSNet (profesor) ✅ 49 % → 87,5 %"]
+    K --> M["E16 · Dorsales ⏳"]
+    K --> N["E17 · Vídeos largos ⏳"]
+    K --> O["E18 · Más estadios ⏳"]
+```
+
+![Evolución del error de posición](figuras/camino_error.png)
+
+*El error de posición en cada momento del proyecto. La subida final es el test en un estadio que el modelo no había
+visto (E11): está explicada y es la siguiente mejora (E18).*
+
+---
+
+## 3. Etapas
+
+### E1 · Detectar y seguir jugadores
+
+**Por qué.** Antes de medir nada hay que saber dónde está cada persona en cada fotograma y darle un número que se
+mantenga en el tiempo.
+
+**Qué hicimos.**
+- Detector **YOLOv8x de Roboflow ya ajustado a fútbol** (clases balón, portero, jugador, árbitro), a 1280 px porque
+  los jugadores lejanos ocupan pocos píxeles.
+- **ByteTrack** (librería `trackers`) para mantener el número de cada jugador entre fotogramas.
+
+**Logrado.** ✅ 22-24 personas por fotograma en el clip de desarrollo (`2e57b9_0`, 30 s, Bundesliga).
+
+**🔀 Decisión: usar modelos ya entrenados (transfer learning) en vez de entrenar desde cero.** Entrenar un detector
+de fútbol necesita miles de imágenes etiquetadas y mucha GPU; Roboflow publica uno ya ajustado. Lo razonable es
+partir de él y **reentrenar solo donde se mida que falla** (que es lo que acabó pasando con el modelo de puntos, E9).
+
+### E2 · Pasar de píxeles a metros (homografía)
+
+**Por qué.** Las métricas de Alex (distancia, velocidad, zonas) necesitan metros en el campo, no píxeles.
+
+**Qué hicimos.** Un segundo modelo de Roboflow (YOLOv8x-pose) localiza 32 puntos fijos del campo (esquinas, áreas,
+círculo…). Con 4 o más se calcula la **homografía**: la transformación que lleva la imagen al plano del campo.
+
+```mermaid
+flowchart LR
+    A["Fotograma"] --> B["32 puntos del campo<br/>con su confianza"]
+    B --> C{"¿confianza ≥ 0,5?"}
+    C -->|"sí"| D["RANSAC<br/>(descarta los puntos<br/>que no encajan)"]
+    C -->|"no"| X["se descarta el punto"]
+    D --> E{"¿≥ 4 inliers y<br/>error ≤ 1,5 m?"}
+    E -->|"sí"| F["✅ H válida"]
+    E -->|"no"| G{"¿hay una H de hace<br/>≤ 1 s?"}
+    G -->|"sí"| H["se reutiliza"]
+    G -->|"no"| I["sin posición<br/>en este fotograma"]
+    F --> J["pies de cada jugador → metros"]
+    H --> J
+```
+
+**Evidencia.**
+
+![Nuestro filtro frente a la demo de Roboflow](figuras/homografia_filtro_vs_demo.png)
+
+*Mismo fotograma. Izquierda: nuestro sistema (confianza ≥ 0,5 + RANSAC), 0 de 23 jugadores fuera del campo.
+Derecha: la demo de Roboflow (todos los puntos, sin RANSAC), con jugadores fuera.*
+
+![Calidad de la homografía a lo largo del clip](figuras/homografia_calidad.png)
+
+| | Demo de Roboflow | Nuestro |
+|---|---|---|
+| Error de reproyección en los puntos del campo | 9,9 m | **0,25 m** |
+
+**Logrado.** ✅ Homografía válida el 100 % del clip de desarrollo.
+
+**No logrado.** ⚠️ El 0,25 m es el error **sobre los puntos del campo**, no sobre los jugadores. Todavía no
+teníamos una medida independiente de la posición de los jugadores: llegó en E7 y cambió la historia.
+
+**🔀 Decisión: filtrar por confianza, RANSAC y reutilizar la última homografía buena durante 1 s como máximo.** La
+demo usa todos los puntos, también los inventados; uno solo mal colocado deforma todo el campo.
+
+### E3 · Seguir a UN jugador aunque cambie de número (re-identificación)
+
+**Por qué.** El informe es de un jugador. Pero el tracker le cambia el número cuando se cruza con otro o sale y
+vuelve a entrar en la imagen. Si nos fiamos solo del número, acabamos midiendo a otra persona.
+
+**Qué hicimos.**
+- **Huella de apariencia** de cada detección: ResNet-18 de ImageNet (512 valores) + histograma de color del torso
+  (128).
+- **Galería**: 5 huellas del jugador elegido, en posturas distintas.
+- **Umbral τ = 0,80**, elegido como en la práctica de reconocimiento facial: el que minimiza la media de falsas
+  aceptaciones (FAR) y falsos rechazos (FRR).
+- **Reglas** para no equivocarse:
+  - nadie corre a más de 10 m/s, así que solo se miran los candidatos que han podido llegar;
+  - mientras su número siga ahí y nadie esté pegado a él, se confía en el tracker;
+  - un número que estuvo en la imagen **a la vez** que él nunca puede ser él.
+
+**Evidencia.** El cruce del 7 (delantero blanco) y el 21 (defensa azul) en el clip de desarrollo: el tracker les
+intercambia los números en el fotograma 293 y el seguidor lo detecta y lo corrige.
+
+![El cambio de número en el cruce](figuras/cambio_numero.png)
+
+![Distancia a la galería a lo largo del clip](figuras/reid_distancia_tiempo.png)
+
+![Umbral tau con FAR y FRR](figuras/reid_umbral.png)
+
+| Huella (clip de desarrollo) | Error de identificación |
+|---|---|
+| Solo ResNet-18 | 21 % |
+| ResNet-18 + color del torso | **1 %** |
+
+**Logrado.** ✅ Jugador localizado el 98-99 % del clip de desarrollo y cruce corregido.
+
+**No logrado.** ⚠️ Medido en un solo clip y con un rival (camiseta distinta). Con un **compañero** (misma camiseta)
+la huella no sirve: se vio en E7 y se resolvió en E15.
+
+**🔀 Decisión: añadir el color del torso.** La ResNet de ImageNet aprendió a reconocer objetos, no personas: dos
+jugadores le parecen "un jugador". El color separa equipos y bajó el error del 21 al 1 %.
+
+### E4 · Separar los equipos y saber hacia dónde ataca cada uno
+
+**Por qué.** Las métricas tácticas (último tercio, área rival) necesitan saber hacia qué portería ataca el equipo
+del jugador. Y el equipo ayuda a no confundir jugadores.
+
+```mermaid
+flowchart LR
+    A["Huellas de todos<br/>los jugadores"] --> B["K-Means (2 grupos)<br/>PROPONE etiquetas<br/>con 20 recortes por equipo"]
+    B --> C["KNN (k = 5)<br/>CLASIFICA todas<br/>las detecciones"]
+    C --> D["suavizado por track<br/>(1 s)"]
+    D --> E["porteros y árbitros:<br/>por clase del detector<br/>y equipo más cercano"]
+    E --> F["sentido de ataque:<br/>dónde está el portero<br/>o el centro del equipo"]
+    F --> G["nombre del equipo:<br/>color real de la camiseta"]
+```
+
+**Evidencia.**
+
+![Comparación de clasificadores para separar equipos](figuras/equipos_comparacion.png)
+
+*3 huellas × 4 clasificadores con 40 recortes etiquetados: el color de la camiseta es lo que más ayuda y KNN k = 5
+con huella completa queda arriba.*
+
+![PCA de las huellas](figuras/equipos_pca.png)
+
+![Equipo asignado a los tracks 7 y 21](figuras/equipos_cambio_7_21.png)
+
+**Problemas encontrados y resueltos.**
+
+| Problema | Causa | Solución |
+|---|---|---|
+| K-Means etiquetaba mal 9 de 40 recortes | Muestreaba de cualquier fotograma, también los de cruces | Muestrear dentro del grupo mayoritario de cada track y de su mitad típica → **0 de 40** |
+| Sentido de ataque al revés en un clip | Un "portero" visto solo 3 veces (otro jugador) decidía | Exigir **≥ 25 detecciones** para fiarse del portero |
+| "Claro" llamaba claro al verde lima | El brillo V de HSV es max(R, G, B), no la claridad | Nombrar cada equipo por su **color real** |
+
+**Logrado.** ✅ 99,9 % en el clip de desarrollo. ✅ 99,1-100 % en 10 partidos de SoccerNet y 99,0 % en los 39 del
+test final: **es la parte que mejor generaliza**.
+
+**🔀 Decisión: K-Means solo propone y KNN decide.** K-Means es no supervisado y se equivoca en los casos dudosos;
+usar sus propuestas más seguras para entrenar un clasificador da un resultado estable y medible.
+
+### E5 · Todo junto: `main.py`
+
+**Por qué.** Un sistema que solo funciona en notebooks no se puede enseñar ni pasar a Alex y Pablo.
+
+**Qué hicimos.** `main.py` encadena las fases, guarda cada resultado, deja empezar desde cualquier fase
+(`--desde`), elegir al jugador con el ratón (`--clic`) y da mensajes claros en vez de trazas de Python.
+
+**Logrado.** ✅ Clip de 30 s de principio a fin en ~4,5 min en la GPU del portátil (RTX 3050 Ti, 4 GB).
+
+### E6 · ¿Funciona fuera del clip de desarrollo?
+
+**Por qué.** *Pregunta de Dani:* "¿no es muy osado decir que esto está bien montado con un solo clip?". Tenía razón:
+todo se había ajustado mirando `2e57b9_0`, así que esos números están a nuestro favor.
+
+**Qué hicimos.** Pasar otro clip (`08fd33_0`, otro partido) **sin tocar ningún parámetro**.
+
+**Logrado.** ⚠️ Funcionó a ojo, pero enseñó dos cosas: los nombres de los equipos estaban mal (corregido en E4) y
+la posición "baila" de fotograma en fotograma, con velocidades instantáneas imposibles (lo recoge Alex en E13).
+
+**🔀 Decisión: no fiarnos de "a ojo" y buscar una verdad independiente.** Eso llevó a SoccerNet.
+
+### E7 · Evaluación con la verdad de SoccerNet
+
+**Por qué.** SoccerNet Game State Reconstruction (CVPR 2024) trae, para cada persona y fotograma, **su posición real
+en metros**, su rol, su equipo y su dorsal. Es la única forma de saber cuánto nos equivocamos de verdad.
+
+```mermaid
+flowchart LR
+    A["Clip de SoccerNet<br/>(750 imágenes)"] --> B["main.py<br/>sin tocar parámetros"]
+    A --> V["Verdad: posición en metros,<br/>rol, equipo, dorsal"]
+    B --> C["Emparejar nuestras cajas<br/>con las reales<br/>(IoU ≥ 0,5, húngaro)"]
+    V --> C
+    C --> D["Error de posición (m)"]
+    C --> E["% de personas detectadas"]
+    C --> F["Equipos y sentido de ataque"]
+    C --> G["Seguimiento de cada jugador:<br/>¿suyo, de otro o nada?"]
+```
+
+**Cómo se reparten los clips, para no hacernos trampas:**
+
+```mermaid
+flowchart LR
+    T["Split TRAIN de SoccerNet<br/>57 clips"] -->|"solo para reentrenar (E9)"| M["Modelos"]
+    VA["Split VALIDATION<br/>58 clips"] -->|"E18: más estadios"| M
+    TE["Split TEST<br/>49 clips"] --> V1["SNGS-116 a 125<br/>VALIDACIÓN:<br/>para decidir"]
+    TE --> V2["Los otros 39<br/>TEST FINAL:<br/>se miran una vez, al final"]
+```
+
+**Evidencia.**
+
+![Error por clip](figuras/error_por_clip.png)
+
+**No logrado.** ❌ **7,8 m de error mediano** (solo un 1,6 % de los jugadores a menos de 1 m). Los equipos sí
+generalizan (99,1-100 %), pero la posición no. El 0,25 m de E2 escondía el problema.
+
+**🔀 Decisión: no tocar nada a ciegas; primero averiguar de dónde sale el error.**
+
+### E8 · Diagnóstico: ¿de dónde salen los 7,8 m de error?
+
+**Por qué.** El error podía venir del detector (pies mal puestos), de la homografía (cálculo), del modelo de puntos
+del campo o de que la verdad usa otro sistema de coordenadas. Cada causa tiene un arreglo distinto.
+
+```mermaid
+flowchart TB
+    A["7,8 m de error"] --> P1{"Prueba 1: con los<br/>32 puntos PERFECTOS<br/>sacados de la verdad"}
+    P1 -->|"0,44 m"| R1["El cálculo de la homografía<br/>y los pies de YOLO están bien"]
+    A --> P2{"Prueba 2: dejar que cada<br/>fotograma se corrija con<br/>una transformación afín"}
+    P2 -->|"0,82 m"| R2["El error es una deformación<br/>coherente del campo entero,<br/>no ruido"]
+    A --> P3{"Prueba 3: dibujar los puntos<br/>sobre la imagen"}
+    P3 --> R3["Con la cámara cerrada,<br/>el modelo pone puntos donde<br/>'suelen estar', no donde están"]
+    R1 --> C["🎯 Culpable: el MODELO DE PUNTOS<br/>del campo de Roboflow"]
+    R2 --> C
+    R3 --> C
+```
+
+![Diagnóstico de la homografía](figuras/diagnostico_homografia.png)
+
+**Logrado.** ✅ Causa aislada con tres pruebas independientes. RANSAC no lo detectaba porque los puntos están mal
+**de forma coherente** entre sí.
+
+**🔀 Decisión: reentrenar el modelo de puntos con SoccerNet.** El resto de la cadena estaba bien (0,44 m de techo).
+
+### E9 · Reentrenar el modelo de puntos del campo
+
+**Por qué.** E8: el modelo de Roboflow se entrenó sobre todo con planos generales y falla con la cámara cerrada.
+
+**Qué hicimos: etiquetas sin marcar nada a mano.**
+
+```mermaid
+flowchart LR
+    A["SoccerNet train<br/>57 clips"] --> B["Para cada fotograma:<br/>pies de 20-60 jugadores<br/>en píxeles Y en metros"]
+    B --> C["Homografía REAL<br/>del fotograma<br/>(error ~0 px)"]
+    C --> D["Proyectar los 32 puntos<br/>de la plantilla del campo<br/>a la imagen"]
+    D --> E["Dataset YOLO-pose<br/>3.365 imágenes train<br/>442 val (clips aparte)"]
+    E --> F1["Fine-tuning con<br/>backbone CONGELADO"]
+    E --> F2["Fine-tuning COMPLETO"]
+    F1 --> G["evaluar_homografia.py<br/>error en metros en<br/>SNGS-116 a 125"]
+    F2 --> G
+```
+
+Sin volteo horizontal (`fliplr = 0`): al voltear, el punto "esquina izquierda" pasaría a estar a la derecha con la
+misma etiqueta. Sin mosaico (`mosaic = 0`): mezclar trozos de cuatro imágenes rompe la geometría del campo.
+
+**Evidencia.**
+
+![Error por clip con los tres modelos de puntos](figuras/homografia_modelos_por_clip.png)
+
+| Modelo de puntos | pose mAP50 (val) | Error mediano | < 1 m | < 5 m | Entrenamiento |
+|---|---|---|---|---|---|
+| Roboflow | — | 7,80 m | 1,5 % | 28 % | — |
+| **Congelado** | 0,967 | **1,14 m** | **44,6 %** | 88,5 % | 1,9 h, 3,1 GB |
+| Completo | 0,995 | 1,26 m | 39,5 % | 89,4 % | 2,4 h, 2,9 GB (lote 2) |
+| Puntos perfectos (techo) | — | 0,44 m | 71 % | — | — |
+
+**Logrado.** ✅ El error baja **casi 7 veces** (7,80 → 1,14 m).
+
+**🔀 Decisión: backbone congelado, aunque el completo tenga más mAP.** El mAP mide píxeles en las imágenes de
+validación; lo que importa es el error en metros en clips no vistos, y ahí gana el congelado (7 de 10 clips). Con
+3.365 imágenes, reentrenar los ~70 millones de parámetros se ajusta demasiado: es lo que predice el Tema 5.
+
+**🔀 Decisión: mínimo 4 inliers (no 6).** Con 6 las posiciones son algo mejores (96,5 % a menos de 5 m) pero solo hay
+homografía en el 59 % de los fotogramas. Preferimos tener posición casi siempre; el seguidor prudente evita dar la de
+otro.
+
+### E10 · Seguidor prudente
+
+**Por qué.** Con la homografía arreglada, el seguidor daba la posición **de otro jugador el 37,6 % del tiempo**. Con
+la cámara cerrada el tracker pierde a cada jugador muchas veces (hasta 10 números en 30 s), y al buscarlo de nuevo la
+huella no distingue a un compañero de la misma camiseta (distancia a la galería: compañero 0,57; él mismo 0,58-0,63).
+
+**Qué hicimos.** Dos reglas nuevas:
+- **`margen_cambio`**: en un cruce solo se cambia de número si el otro es *claramente* más parecido;
+- **`max_hueco_s`**: si lleva perdido más de 0,5 s, no se intenta recuperar.
+
+```mermaid
+flowchart TB
+    A["Fotograma nuevo"] --> B{"¿Su número<br/>sigue en la imagen?"}
+    B -->|"sí"| C{"¿Alguien a<br/>menos de 2 m?"}
+    C -->|"no"| D["✅ seguir con su número"]
+    C -->|"sí"| E{"¿El otro es CLARAMENTE<br/>más parecido?<br/>(margen)"}
+    E -->|"no"| D
+    E -->|"sí"| F["cambiar al otro número"]
+    B -->|"no"| G{"¿Un candidato con<br/>SU DORSAL? (E16)"}
+    G -->|"sí"| H["✅ recuperarlo<br/>aunque haya pasado tiempo"]
+    G -->|"no"| I{"¿Perdido más<br/>de 0,5 s?"}
+    I -->|"sí"| J["⛔ sin dato<br/>(mejor que el de otro)"]
+    I -->|"no"| K{"¿El más parecido<br/>está bajo tau?"}
+    K -->|"sí"| L["recuperarlo"]
+    K -->|"no"| J
+```
+
+**Evidencia.**
+
+![Seguir a un jugador: tres modos](figuras/seguidor_modos.png)
+
+![Seguimiento por clip](figuras/seguimiento_por_clip.png)
+
+**Logrado.** ✅ Posición de otro jugador del **37,6 % al 4,3 %**; precisión (cuando da posición, ¿es la suya?) del
+51 % al **89 %**. El cruce del clip de desarrollo se sigue corrigiendo.
+
+**No logrado.** ❌ Cobertura del 36 %: el resto del tiempo no sabemos dónde está. La raíz (huellas que no separan
+compañeros) se ataca en E15 y E16.
+
+**🔀 Decisión: preferir no dar dato a dar el de otro.** Para unas métricas de un jugador, un hueco se nota y se
+puede avisar; mezclar a dos jugadores falsea la distancia, las zonas y los sprints sin que nadie lo sepa.
+
+### E11 · Test final y métrica oficial (GS-HOTA)
+
+**Por qué.** Los clips 116-125 se usaron para decidir (E9, E10): sus números están a nuestro favor. Hacía falta
+medir una vez, sin tocar nada, en clips no vistos, y con la métrica oficial del reto para compararnos con otros.
+
+**Evidencia.**
+
+![Test final por clip](figuras/test_final_por_clip.png)
+
+| Test final (39 clips) | Estadios parecidos (25) | Otro estadio (14) |
+|---|---|---|
+| Error mediano de posición | **1,36 m** | 4,44 m |
+| Equipos | 98,9 % | 99,3 % |
+| Sentido de ataque | 20 de 25 | 8 de 14 |
+
+![GS-HOTA](figuras/gs_hota.png)
+
+| GS-HOTA (evaluador oficial `sn-trackeval`) | Oficial | Sin dorsal |
+|---|---|---|
+| Nuestro, puntos de Roboflow (validación) | 3,4 | 7,6 |
+| Nuestro, reentrenado (validación) | 14,2 | 38,1 |
+| **Nuestro, reentrenado (test final)** | **11,1** | **21,4** |
+| Sistema base de SoccerNet | 22,3 | — |
+
+**Logrado.**
+- ✅ En estadios parecidos se repite lo de validación (1,36 frente a 1,14 m): no estábamos sobreajustados.
+- ✅ El reentrenamiento multiplica la métrica oficial por 4-5.
+- ✅ Sin leer dorsales, quedamos en el orden del sistema base publicado.
+
+**No logrado.**
+- ❌ En un estadio con pista de atletismo y cámara más baja, el error se triplica: el modelo de puntos no generaliza
+  a todo (se ataca en E18).
+- ❌ Sin dorsales, la métrica oficial se queda en la mitad del sistema base (se ataca en E16).
+
+**🔀 Decisión: decirlo tal cual.** No es un sistema comercial, pero tampoco es malo: es un problema de investigación
+abierto y sabemos qué falla, cuánto y por qué. Ver [`memoria_evaluacion.md`, sección 3](memoria_evaluacion.md).
+
+### E12 · No todos los campos miden 105 × 68
+
+**Por qué.** *Pregunta de Dani:* "¿tenemos en cuenta que cada campo puede medir distinto?". No: la plantilla suponía
+105 × 68 m. Las Reglas de Juego permiten otras medidas y **las áreas miden siempre lo mismo**, así que con la medida
+equivocada los puntos de las áreas y los de las bandas no encajan y la homografía se deforma.
+
+**Qué hicimos.** `main.py --campo LARGOxANCHO`: la plantilla mueve bandas y líneas de fondo y deja las áreas fijas.
+Las medidas se comprueban contra las Reglas de Juego y se guardan en `campo.json` para el resto de fases.
+
+![Error con la plantilla equivocada](figuras/medidas_campo.png)
+
+**Logrado.** ✅ Con la medida correcta, un campo de 100 × 64 sale exacto (`tests/test_medidas_campo.py`). Las
+métricas y figuras de Alex usan las mismas medidas.
+
+**No logrado.** ⚠️ Hay que saber la medida del estadio; estimarla sola es trabajo futuro. Y la verdad de SoccerNet
+también está en 105 × 68, así que nuestra evaluación no puede detectar este error.
+
+### E13 · Integración con las partes de Alex y Pablo
+
+| Qué | Problema | Qué se hizo | Estado |
+|---|---|---|---|
+| Medidas del campo | Las métricas y figuras de Alex suponían 105 × 68 escrito a mano | Leen `campo.json` (si no existe, 105 × 68) | ✅ |
+| Ventana de suavizado | Con 11 fotogramas la velocidad máxima tocaba el tope de 36 km/h (ruido) | Medido con 3 ventanas; Alex cambió a 25 (1 s) | ✅ |
+| Informe de Pablo | `SyntaxError` al llegar a la fase 7 (una línea suelta antes de `from __future__`) | Corregido + prueba que importa todos los módulos | ✅ |
+| Jugador casi invisible | Las métricas lanzaban un error de Python | Mensaje claro en `main.py` | ✅ |
+
+![Velocidad máxima según la ventana de suavizado](figuras/suavizado.png)
+
+![Trayectoria final del jugador](figuras/trayectoria_final.png)
+
+**Logrado.** ✅ El sistema va de vídeo a informe: vídeo → posiciones → métricas y 6 figuras → informe con LLM (si
+Ollama está abierto; si no, guarda el texto que se le mandaría en `prompt.txt`).
+
+### E14 · Cómo demostrar que funciona (la demo)
+
+**Propuesta de Dani:** subir un vídeo de ~15 min y sacar el informe del jugador elegido.
+
+**Por qué no funcionaría todavía:**
+
+```mermaid
+flowchart LR
+    A["Vídeo de TV<br/>de 15 min"] --> B["Cortes de cámara,<br/>repeticiones,<br/>primeros planos"]
+    A --> C["El jugador sale<br/>y entra de la imagen<br/>cientos de veces"]
+    A --> D["~2 h 15 min de proceso<br/>~1,3 GB de huellas"]
+    B --> X["❌ el tracker mezcla<br/>personas entre planos"]
+    C --> Y["❌ el seguidor prudente<br/>lo da por perdido<br/>en el primer minuto"]
+    D --> Z["⚠️ no se puede<br/>en directo"]
+```
+
+**🔀 Decisión: demo en tres partes, y mejorar justo lo que impide la parte larga.**
+
+```mermaid
+flowchart LR
+    D1["1 · En directo (2 min)<br/>clip de 30 s procesado hasta equipos<br/>→ clic en un jugador<br/>→ métricas, figuras e informe"] --> D2["2 · Vídeo largo<br/>procesado la noche antes<br/>→ informe + % del tiempo seguido"]
+    D2 --> D3["3 · Evidencias<br/>tablas de SoccerNet:<br/>qué funciona y qué no"]
+    D2 -.->|"necesita"| M1["E15 re-ID mejor"]
+    D2 -.->|"necesita"| M2["E16 dorsales"]
+    D2 -.->|"necesita"| M3["E17 cortes de cámara"]
+```
+
+### E15 · Re-identificación con OSNet y modelos fundacionales
+
+**Por qué.** *Propuesta del profesor:* probar modelos de re-identificación (OSNet) y modelos fundacionales. Encaja
+con el problema de fondo de E10: la ResNet de ImageNet no distingue a dos compañeros.
+
+**Qué hicimos.** Cinco extractores intercambiables (`src/reid_modelos.py`, `main.py --reid`), cada uno con y sin el
+color del torso:
+
+| Modelo | Qué es |
+|---|---|
+| ResNet-18 | ImageNet: reconoce objetos (lo que teníamos) |
+| OSNet peatones | Red diseñada para re-identificar personas (Zhou et al., ICCV 2019), entrenada con MSMT17 |
+| OSNet deportes | La misma red ajustada con SportsMOT |
+| OSNet fútbol | La misma red ajustada con recortes de SoccerNet |
+| DINOv2 | Modelo fundacional general de Meta (2023), aprendido sin etiquetas; no es de re-ID |
+
+```mermaid
+flowchart LR
+    A["SNGS-116 a 125<br/>cajas REALES"] --> B["Huella de cada caja<br/>con los 5 modelos<br/>± color"]
+    B --> C["Para cada jugador y momento t:<br/>galería = 5 huellas suyas<br/>de 2-10 s antes"]
+    C --> D{"¿La más cercana<br/>es la suya o la de<br/>un compañero?"}
+    D --> E["Prueba 1: rank-1<br/>entre compañeros"]
+    B --> F["Prueba 2: el seguidor<br/>entero con cada modelo ⏳"]
+```
+
+**Evidencia (prueba 1).**
+
+![Reconocer a un jugador entre sus compañeros](figuras/reid_prueba1.png)
+
+| Variante | Rank-1 entre compañeros | AUC frente a compañero |
+|---|---|---|
+| **OSNet fútbol** | **87,5 %** | **0,842** |
+| OSNet deportes | 75,5 % | 0,708 |
+| OSNet peatones + color | 53,7 % | 0,543 |
+| DINOv2 + color | 51,7 % | 0,523 |
+| ResNet-18 + color (antes) | 48,9 % | 0,507 |
+| Azar | 11,7 % | 0,5 |
+
+**Logrado.**
+- ✅ Reconocer al jugador entre sus compañeros pasa del **48,9 % al 87,5 %**.
+- ✅ La AUC frente a un compañero pasa de 0,51 (azar) a 0,84.
+
+**Lo que enseña:**
+- **Importa con qué datos se entrenó**, no solo que la red sea de re-ID: peatones 53,7 %, deportes 75,5 %, fútbol
+  87,5 %.
+- **Un modelo fundacional general no basta** (DINOv2: 51,7 %): sabe qué objeto es, no qué persona concreta es si
+  todos visten igual.
+- **El color del torso ayuda a las redes genéricas y estorba a las de deportes**: es igual para todo el equipo.
+
+**No logrado / dudas.**
+- ⚠️ No sabemos si alguno de nuestros clips de evaluación estaba en el entrenamiento de "OSNet fútbol"; si fuera
+  así, su 87,5 % sería optimista. "OSNet deportes" (75,5 %) es la opción segura y también es una gran mejora.
+- ⏳ Falta la prueba 2: el seguidor entero.
+
+**🔀 Decisión: cada modelo en su mejor variante** (`COLOR_EN_REID`): OSNet de deportes y de fútbol sin color, los
+demás con color. Para separar equipos se sigue usando el color, que ahí es justo lo que importa.
+
+**Prueba 2 (seguidor entero):** ⏳ *pendiente de `python tools/comparar_reid.py --seguimiento`.*
+
+### E16 · Leer dorsales
+
+**Por qué.** El dorsal es la única señal que distingue con seguridad a dos compañeros y la que permite recuperar al
+jugador después de un corte de cámara. Además, la métrica oficial lo pide (11,1 → 21,4 sin exigirlo).
+
+```mermaid
+flowchart LR
+    A["Caja del jugador"] --> B["Recorte del torso<br/>64 × 96"]
+    B --> C["ResNet-18<br/>2 salidas"]
+    C --> D1["Decenas:<br/>0-9 o 'ninguna'"]
+    C --> D2["Unidades:<br/>0-9"]
+    D1 --> E["P(23) = P(2) · P(3)"]
+    D2 --> E
+    E --> F{"¿Legible?<br/>prob ≥ 0,6"}
+    F -->|"sí"| G["vota"]
+    F -->|"no"| H["no vota"]
+    G --> I{"Track: ≥ 3 votos<br/>y ganador ≥ 60 %"}
+    I -->|"sí"| J["✅ dorsal del track"]
+    I -->|"no"| K["sin dorsal"]
+```
+
+**Decisiones de diseño:**
+- **🔀 Dos cifras en vez de 99 clases.** Comparte lo aprendido entre números (el 7 del 17 y el del 27) y puede leer
+  números que casi no salen en el entrenamiento.
+- **🔀 Votar por track y no decidir por fotograma.** SoccerNet pone el dorsal a todo el track, también cuando no se
+  ve: las etiquetas tienen ruido. Solo votan los fotogramas en que la red está segura.
+- **🔀 Sin volteo al entrenar**: un 21 volteado no es un 21.
+- **🔀 En el seguidor**: un track con otro dorsal nunca se acepta; uno con su dorsal se acepta aunque haya pasado
+  mucho tiempo (diagrama de E10). Probado con una escena sintética (`tests/test_seguidor_dorsal.py`):
+  - sin dorsal, en modo prudente, no lo recupera;
+  - sin dorsal, en modo normal, coge al compañero;
+  - con dorsal vuelve a él y nunca coge al compañero.
+
+**Estado.** ⏳ Código y pruebas listos; falta entrenar (`recortes_dorsales.py` → `entrenar_dorsales.py` →
+`evaluar_dorsales.py`).
+
+### E17 · Vídeos largos de televisión
+
+**Por qué.** E14: un partido de televisión tiene cortes, repeticiones y primeros planos.
+
+```mermaid
+flowchart TB
+    A["Fotograma"] --> B["Histograma de color<br/>vs el anterior"]
+    B --> C{"¿Distancia > 0,35?"}
+    C -->|"no"| D["mismo plano"]
+    C -->|"sí"| E["✂️ CORTE"]
+    E --> F["reiniciar tracker<br/>(números nuevos, sin repetir)"]
+    E --> G["olvidar la homografía<br/>anterior"]
+    D --> H["Al final: clasificar cada plano"]
+    F --> H
+    G --> H
+    H --> I{"¿homografía válida ≥ 50 %<br/>y jugadores pequeños<br/>(≤ 25 % del alto)?"}
+    I -->|"sí"| J["cámara principal:<br/>posiciones válidas"]
+    I -->|"no"| K["primer plano / público:<br/>posiciones descartadas"]
+```
+
+**Evidencia.** En plano continuo la distancia entre fotogramas no pasa de 0,13 (clips `2e57b9_0` y `08fd33_0`, 0
+cortes falsos); un corte entre dos planos generales da ~0,8. En el clip de desarrollo todo sale igual que antes
+(1 plano, cruce corregido, 98,1 %).
+
+**Otras mejoras:** huellas en media precisión (la mitad de memoria), tiempo restante durante el proceso.
+
+**No logrado.** ⚠️ Las repeticiones con la misma cámara principal (a cámara lenta) y los fundidos suaves no se
+detectan. ⏳ Falta probarlo con un vídeo largo real.
+
+### E18 · Más estadios para el modelo de puntos
+
+**Por qué.** E11: en un estadio no visto el error se triplica. No habíamos usado el split *validation* de SoccerNet
+(58 clips más de otros partidos).
+
+**Qué hicimos.** `etiquetas_puntos_soccernet.py --split train valid` y `entrenar_puntos.py --nombre congelado_v2`
+(el modelo actual no se toca). Nunca se entrena con el split test.
+
+**Estado.** ⏳ Pendiente de descargar y entrenar. Si se usa el test para comparar el modelo actual con el nuevo, se
+dirá en la memoria que es una segunda mirada al test.
+
+---
+
+## 4. Registro de decisiones
+
+| # | Decisión | Alternativa descartada | Por qué | Evidencia |
+|---|---|---|---|---|
+| D1 | Partir de modelos de Roboflow (transfer learning) | Entrenar desde cero | Sin datos ni GPU para ello; reentrenar solo lo que se mida que falla | E1, E9 |
+| D2 | Confianza ≥ 0,5 + RANSAC + reutilizar H ≤ 1 s | Todos los puntos, como la demo | Un punto inventado deforma el campo | 0,25 frente a 9,9 m |
+| D3 | Galería de 5 huellas y τ por FAR/FRR | Un solo recorte, umbral a ojo | Método de la práctica de reconocimiento facial | `reid_umbral.png` |
+| D4 | Añadir color del torso a la ResNet | Solo ResNet | Error del 21 al 1 % | E3 |
+| D5 | K-Means propone, KNN (k = 5) decide | Solo K-Means | Estable y medible; 99-100 % | `equipos_comparacion.png` |
+| D6 | Evaluar fuera del clip de desarrollo | Dar por bueno el clip de desarrollo | Los números de desarrollo están a nuestro favor | E6 |
+| D7 | SoccerNet con validación y test separados | Revisar a ojo | Verdad independiente y sin hacernos trampas | E7 |
+| D8 | Diagnosticar antes de cambiar | Probar arreglos al azar | Cada causa tiene un arreglo distinto | E8 |
+| D9 | Reentrenar el modelo de puntos con etiquetas automáticas | Etiquetar a mano | La verdad de SoccerNet da la homografía real | 7,80 → 1,14 m |
+| D10 | Backbone congelado | Fine-tuning completo (más mAP) | Menos error en metros en clips no vistos | 1,14 frente a 1,26 m |
+| D11 | Mínimo 4 inliers | 6 inliers | Cobertura del 89 % frente al 59 % | E9 |
+| D12 | Seguidor prudente | Recuperar siempre al más parecido | Otro jugador del 37,6 % al 4,3 % | `seguidor_modos.png` |
+| D13 | Test final una sola vez + métrica oficial | Seguir midiendo en validación | Número honesto y comparable | E11 |
+| D14 | `--campo` con áreas fijas | Suponer siempre 105 × 68 | Hasta 4 m de error con otra medida | `medidas_campo.png` |
+| D15 | Suavizado de 1 s (Alex) | 0,4 s | El ruido llevaba la velocidad máxima al tope | `suavizado.png` |
+| D16 | Ninguna imagen de SoccerNet en el repositorio; historial limpiado | Publicar la guía con fotogramas | Cumplir su acuerdo de uso | — |
+| D17 | Demo en tres partes | Solo un vídeo de 15 min | Hoy el vídeo largo fallaría; hay que enseñar lo que sí funciona | E14 |
+| D18 | OSNet (propuesta del profesor); fútbol y deportes sin color | Seguir con ResNet + color | 48,9 → 87,5 % entre compañeros | `reid_prueba1.png` |
+| D19 | Leer dorsales y usarlos para recuperar al jugador | Solo apariencia | Única señal que separa compañeros tras un corte | E16 |
+| D20 | Detectar cortes y descartar planos no tácticos | Tratar el vídeo como un plano | El tracker mezclaría personas entre planos | E17 |
+| D21 | Reentrenar con train + validation, nunca con test | Reentrenar con el test | El test tiene que seguir sin verse | E18 |
+
+## 5. Lo que no hemos logrado (todavía)
+
+| Qué | Cifra | Por qué | Qué lo ataca |
+|---|---|---|---|
+| Seguir a un jugador todo el tiempo | 36 % de cobertura | El tracker lo pierde; la huella no separaba compañeros | E15 (OSNet), E16 (dorsales) |
+| Generalizar a todos los estadios | 4,4 m en uno con pista de atletismo | El modelo de puntos vio pocos estadios | E18 |
+| Métrica oficial completa | GS-HOTA 11,1 (base 22,3) | No leemos dorsales | E16 |
+| Sentido de ataque sin portero | 28 de 39 | Por el centro del equipo es poco fiable | Se puede forzar a mano |
+| Detectar a todos | 72-88 % de las personas | El detector de jugadores no se ha reentrenado | Trabajo futuro |
+| Tiempo real | ~4,5 min por 30 s | Modelos grandes en una GPU de portátil | Trabajo futuro |
+| Medida del campo automática | Hay que darla con `--campo` | — | Trabajo futuro |
+
+## 6. Cómo reproducir cada evidencia
+
+| Evidencia | Comando | Resultado en |
+|---|---|---|
+| Sistema completo en un clip | `python main.py --video data/clips/2e57b9_0.mp4 --track_id 7` | `outputs/2e57b9_0/` |
+| Evaluación con SoccerNet | `python tools/evaluar_soccernet.py --n 10` | `outputs/soccernet_resultados*.csv` |
+| Error de la homografía por modelo | `python tools/evaluar_homografia.py --modelos ...` | consola + caché `puntos_*.npz` |
+| Todo con otro modelo de puntos | `python tools/recalcular_con_modelo.py --modelo models/puntos_congelado.pt` | `outputs/puntos_congelado_mi4/` |
+| Etiquetas y reentrenamiento | `python tools/etiquetas_puntos_soccernet.py` · `python tools/entrenar_puntos.py --congelar` | `data/puntos_campo/`, `models/` |
+| Test final | `python tools/evaluar_soccernet.py --saltar 10` | `outputs/soccernet_resultados_desde10.csv` |
+| GS-HOTA | `python tools/gs_hota.py --base ... --etiqueta ...` | `outputs/gsr/*_gs_hota.csv` |
+| Comparar modelos de re-ID | `python tools/comparar_reid.py [--seguimiento]` | `outputs/reid/` |
+| Dorsales | `recortes_dorsales.py` · `entrenar_dorsales.py` · `evaluar_dorsales.py` | `data/dorsales/`, `models/dorsales.pt` |
+| Pruebas automáticas | `python -m pytest -q tests` | 44 pruebas |
+| Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |

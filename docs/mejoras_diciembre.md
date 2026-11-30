@@ -1,5 +1,7 @@
 # Mejoras de diciembre: re-identificación, dorsales, vídeos largos y más estadios
 
+> El hilo completo (por qué se hizo cada cosa y qué se decidió) está en [`bitacora.md`](bitacora.md).
+
 > Parte de Dani. Objetivo: que la demo con un vídeo largo (10-15 min) funcione. Hoy el seguidor
 > prudente da por perdido al jugador si desaparece más de 0,5 s, y en un vídeo de televisión eso
 > pasa en el primer minuto (cortes de cámara, repeticiones, el jugador sale del plano).

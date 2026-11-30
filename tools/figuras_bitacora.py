@@ -1,0 +1,164 @@
+"""Gráficas de docs/bitacora.md a partir de los resultados medidos (sin imágenes de SoccerNet).
+
+    python tools/figuras_bitacora.py
+
+Los números vienen de las herramientas indicadas en cada figura (y en la bitácora);
+están escritos aquí para que las gráficas se puedan rehacer sin volver a pasar los
+modelos. Si se repite un experimento, se actualiza aquí el número y se ejecuta otra vez.
+"""
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+
+SALIDA = Path("docs/figuras")
+AZUL, NARANJA, AQUA, AMARILLO, ROJO, GRIS, GRIS_C = ("#257de0", "#f47230", "#00b894", "#f2a600",
+                                                     "#ec4647", "#8a8a8a", "#d0d0d0")
+TEXTO, TEXTO2 = "#191919", "#666666"
+plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False,
+                     "axes.edgecolor": GRIS, "axes.labelcolor": TEXTO2, "xtick.color": TEXTO2,
+                     "ytick.color": TEXTO2, "axes.titlesize": 11, "axes.titleweight": "bold",
+                     "axes.titlecolor": TEXTO, "grid.color": "#e6e6e6", "axes.axisbelow": True})
+
+
+def guardar(fig, nombre):
+    fig.tight_layout()
+    fig.savefig(SALIDA / nombre, dpi=160)
+    plt.close(fig)
+    print("  ", SALIDA / nombre)
+
+
+def coma(v, d=2):
+    return f"{v:.{d}f}".replace(".", ",")
+
+
+def diagnostico():
+    """tools/evaluar_soccernet.py + evaluar_homografia.py, SNGS-116 a 125 (validación)."""
+    etiquetas = ["Puntos de Roboflow\n(original)", "Corrección afín\n(diagnóstico)", "Reentrenado,\nfine-tuning completo",
+                 "Reentrenado,\nbackbone congelado", "Puntos perfectos\n(techo)"]
+    valores = [7.80, 0.82, 1.26, 1.14, 0.44]
+    colores = [GRIS, GRIS_C, NARANJA, AZUL, GRIS_C]
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    b = ax.bar(etiquetas, valores, color=colores, width=0.6)
+    for r, v in zip(b, valores):
+        ax.text(r.get_x() + r.get_width() / 2, v + 0.12, f"{coma(v)} m", ha="center", color=TEXTO, fontsize=9)
+    ax.set_ylabel("error mediano (m)")
+    ax.set_title("Error de posición de los jugadores · 10 clips de validación de SoccerNet")
+    ax.yaxis.grid(True)
+    guardar(fig, "diagnostico_homografia.png")
+
+
+def camino_error():
+    """Del primer resultado en SoccerNet al test final."""
+    etapas = ["Roboflow\n(validación)", "Reentrenado\n(validación)", "Test final:\nestadios parecidos",
+              "Test final:\notro estadio"]
+    valores = [7.80, 1.14, 1.36, 4.44]
+    fig, ax = plt.subplots(figsize=(7.5, 3.4))
+    ax.plot(range(4), valores, color=AZUL, lw=2, marker="o", ms=8)
+    for i, v in enumerate(valores):
+        ax.text(i, v + 0.35, f"{coma(v)} m", ha="center", color=TEXTO, fontsize=9)
+    ax.axhline(0.44, color=GRIS, ls="--", lw=1)
+    ax.text(3.35, 0.58, "techo con puntos perfectos: 0,44 m", ha="right", color=TEXTO2, fontsize=8)
+    ax.set_xticks(range(4), etapas)
+    ax.set_ylim(0, 9)
+    ax.set_ylabel("error mediano (m)")
+    ax.set_title("Cómo ha cambiado el error de posición")
+    ax.yaxis.grid(True)
+    guardar(fig, "camino_error.png")
+
+
+def seguidor_modos():
+    """tools/recalcular_con_modelo.py, modelo de puntos reentrenado, 10 clips de validación."""
+    modos = ["Solo el número\ndel tracker", "Re-identificación\n(normal)", "Re-identificación\nprudente (final)"]
+    bien = np.array([35.9, 39.1, 36.0])
+    otro = np.array([2.1, 37.6, 4.3])
+    nada = 100 - bien - otro
+    fig, ax = plt.subplots(figsize=(8, 2.9))
+    y = np.arange(3)[::-1]
+    ax.barh(y, bien, color=AQUA, height=0.55, label="posición correcta", edgecolor="white", linewidth=2)
+    ax.barh(y, otro, left=bien, color=ROJO, height=0.55, label="posición de OTRO jugador",
+            edgecolor="white", linewidth=2)
+    ax.barh(y, nada, left=bien + otro, color=GRIS_C, height=0.55, label="sin dato", edgecolor="white", linewidth=2)
+    for yi, b, o in zip(y, bien, otro):
+        ax.text(b / 2, yi, f"{coma(b, 1)} %", ha="center", va="center", color=TEXTO, fontsize=9)
+        ax.text(b + o / 2 if o > 8 else b + o + 3, yi, f"{coma(o, 1)} %", ha="center", va="center",
+                color=TEXTO, fontsize=9)
+    ax.set_yticks(y, modos)
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("% del tiempo que el jugador real está en la imagen")
+    ax.set_title("Seguir a un jugador concreto · 10 clips de validación")
+    ax.legend(ncols=3, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.32))
+    guardar(fig, "seguidor_modos.png")
+
+
+def reid_prueba1():
+    """tools/comparar_reid.py (prueba 1), cajas reales de SNGS-116 a 125."""
+    datos = [("ResNet-18", 42.1, "general"), ("ResNet-18 + color (lo de antes)", 48.9, "antes"),
+             ("DINOv2 (fundacional)", 49.1, "general"), ("DINOv2 + color", 51.7, "general"),
+             ("OSNet peatones", 49.3, "reid"), ("OSNet peatones + color", 53.7, "reid"),
+             ("OSNet deportes + color", 72.5, "reid"), ("OSNet deportes", 75.5, "reid"),
+             ("OSNet fútbol + color", 84.0, "reid"), ("OSNet fútbol", 87.5, "elegido")]
+    datos.sort(key=lambda d: d[1])
+    color = {"general": GRIS_C, "antes": GRIS, "reid": AZUL, "elegido": NARANJA}
+    fig, ax = plt.subplots(figsize=(8, 4.2))
+    y = np.arange(len(datos))
+    ax.barh(y, [d[1] for d in datos], color=[color[d[2]] for d in datos], height=0.62)
+    for yi, d in zip(y, datos):
+        ax.text(d[1] + 1, yi, f"{coma(d[1], 1)} %", va="center", color=TEXTO, fontsize=9)
+    ax.axvline(11.7, color=TEXTO2, ls="--", lw=1)
+    ax.text(12.5, -0.9, "azar: 11,7 %", color=TEXTO2, fontsize=8)
+    ax.set_yticks(y, [d[0] for d in datos])
+    ax.set_xlim(0, 100)
+    ax.set_ylim(-1.3, len(datos) - 0.4)
+    ax.set_xlabel("¿el más parecido es él y no un compañero de su equipo? (rank-1, %)")
+    ax.set_title("Reconocer a un jugador entre sus compañeros (misma camiseta)")
+    ax.xaxis.grid(True)
+    guardar(fig, "reid_prueba1.png")
+
+
+def medidas_campo():
+    """tests/test_medidas_campo.py y simulación de la bitácora: plantilla de 105 x 68 sobre otro campo."""
+    campos = ["103 x 67", "101 x 68\n(como Anfield)", "100 x 64", "110 x 75"]
+    mediana = [1.2, 2.0, 3.2, 4.3]
+    maximo = [2.2, 4.3, 5.9, 6.4]
+    x = np.arange(4)
+    fig, ax = plt.subplots(figsize=(7.5, 3.3))
+    ax.bar(x - 0.18, mediana, 0.34, color=AZUL, label="error mediano")
+    ax.bar(x + 0.18, maximo, 0.34, color=NARANJA, label="error máximo")
+    for xi, m, M in zip(x, mediana, maximo):
+        ax.text(xi - 0.18, m + 0.1, coma(m, 1), ha="center", fontsize=8, color=TEXTO)
+        ax.text(xi + 0.18, M + 0.1, coma(M, 1), ha="center", fontsize=8, color=TEXTO)
+    ax.set_xticks(x, [c + " m" if "\n" not in c else c.replace("\n", " m\n") for c in campos])
+    ax.set_ylabel("error (m)")
+    ax.set_title("Error si se supone 105 x 68 m y el campo real mide otra cosa")
+    ax.legend(frameon=False)
+    ax.yaxis.grid(True)
+    guardar(fig, "medidas_campo.png")
+
+
+def suavizado():
+    """src/fase2_metricas.py con 3 ventanas de Savitzky-Golay, clips 2e57b9_0 y 08fd33_0."""
+    ventanas = ["11 fotogramas\n(0,4 s)", "25 fotogramas\n(1 s)", "51 fotogramas\n(2 s)"]
+    vmax = {"2e57b9_0": [33.8, 27.8, 24.2], "08fd33_0": [36.0, 24.9, 21.2]}
+    x = np.arange(3)
+    fig, ax = plt.subplots(figsize=(7.5, 3.3))
+    ax.bar(x - 0.18, vmax["2e57b9_0"], 0.34, color=AZUL, label="clip 2e57b9_0")
+    ax.bar(x + 0.18, vmax["08fd33_0"], 0.34, color=NARANJA, label="clip 08fd33_0")
+    ax.axhline(36, color=ROJO, ls="--", lw=1)
+    ax.text(2.45, 36.6, "tope de velocidad creíble (36 km/h)", ha="right", fontsize=8, color=TEXTO2)
+    ax.set_xticks(x, ventanas)
+    ax.set_ylim(0, 42)
+    ax.set_ylabel("velocidad máxima (km/h)")
+    ax.set_title("Velocidad máxima según la ventana de suavizado")
+    ax.legend(frameon=False, ncols=2, loc="upper center", bbox_to_anchor=(0.5, -0.22))
+    ax.yaxis.grid(True)
+    guardar(fig, "suavizado.png")
+
+
+if __name__ == "__main__":
+    SALIDA.mkdir(parents=True, exist_ok=True)
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, medidas_campo, suavizado):
+        f()

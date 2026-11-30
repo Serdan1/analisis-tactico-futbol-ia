@@ -1,5 +1,7 @@
 # Memoria · Evaluación del sistema y comparación con el estado del arte
 
+> El hilo completo (por qué se hizo cada cosa y qué se decidió) está en [`bitacora.md`](bitacora.md).
+
 > Sección para la memoria final (parte de Dani). Cifras obtenidas con `tools/evaluar_homografia.py`,
 > `tools/recalcular_con_modelo.py`, `tools/evaluar_soccernet.py --saltar 10` (test final) y `tools/gs_hota.py`
 > (métrica oficial, evaluador `sn-trackeval` de SoccerNet).
