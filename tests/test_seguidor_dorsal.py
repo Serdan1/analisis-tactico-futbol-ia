@@ -45,3 +45,14 @@ def test_con_dorsal_recupera_al_bueno_y_nunca_al_companero():
     assert (tras.valido == 1).all() and (tras.track_id == 2).all()
     assert tras.por_dorsal.iloc[0] == 1
     assert 3 not in set(seg.track_id)
+
+
+def test_confiar_tracker_no_suelta_su_numero_sin_conflicto():
+    """El track 2 es él, pero su huella está lejos de la galería: sin confiar_tracker se pierden fotogramas."""
+    todos, embs = _escena()
+    solo = todos[todos.track_id.isin([1, 2])]          # sin el compañero: nadie cerca
+    embs = embs[solo.index]
+    solo = solo.reset_index(drop=True)
+    seg = seguir_jugador(solo, embs, 2, tau=0.5, frame_inicio=200)
+    seg_c = seguir_jugador(solo, embs, 2, tau=0.5, frame_inicio=200, confiar_tracker=True)
+    assert seg_c.valido.sum() == 100 and seg.valido.sum() < 100

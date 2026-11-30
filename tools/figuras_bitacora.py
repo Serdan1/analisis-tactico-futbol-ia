@@ -119,6 +119,31 @@ def reid_prueba1():
     guardar(fig, "reid_prueba1.png")
 
 
+def reid_prueba2():
+    """tools/comparar_reid.py --seguimiento, SNGS-116 a 125, tau de la prueba 1."""
+    filas = [("Solo el número del tracker", 35.9, 2.1),
+             ("ResNet + color · normal", 31.5, 25.5), ("ResNet + color · prudente", 28.6, 1.7),
+             ("OSNet deportes · normal", 30.5, 6.0), ("OSNet deportes · prudente", 22.4, 0.6),
+             ("OSNet fútbol · normal", 42.4, 4.5), ("OSNet fútbol · prudente", 29.8, 0.7)]
+    fig, ax = plt.subplots(figsize=(8, 3.8))
+    y = np.arange(len(filas))[::-1]
+    bien = np.array([f[1] for f in filas]); otro = np.array([f[2] for f in filas])
+    ax.barh(y, bien, color=AQUA, height=0.6, edgecolor="white", linewidth=2, label="posición correcta")
+    ax.barh(y, otro, left=bien, color=ROJO, height=0.6, edgecolor="white", linewidth=2,
+            label="posición de OTRO jugador")
+    ax.barh(y, 100 - bien - otro, left=bien + otro, color=GRIS_C, height=0.6, edgecolor="white", linewidth=2,
+            label="sin dato")
+    for yi, b, o in zip(y, bien, otro):
+        ax.text(b / 2, yi, f"{coma(b, 1)} %", ha="center", va="center", fontsize=8, color=TEXTO)
+        ax.text(b + o + 1.5, yi, f"{coma(o, 1)} %", ha="left", va="center", fontsize=8, color=TEXTO)
+    ax.set_yticks(y, [f[0] for f in filas])
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("% del tiempo que el jugador real está en la imagen")
+    ax.set_title("Seguidor entero con cada huella · 10 clips de validación")
+    ax.legend(ncols=3, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2))
+    guardar(fig, "reid_prueba2.png")
+
+
 def medidas_campo():
     """tests/test_medidas_campo.py y simulación de la bitácora: plantilla de 105 x 68 sobre otro campo."""
     campos = ["103 x 67", "101 x 68\n(como Anfield)", "100 x 64", "110 x 75"]
@@ -160,5 +185,5 @@ def suavizado():
 
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, medidas_campo, suavizado):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, medidas_campo, suavizado):
         f()

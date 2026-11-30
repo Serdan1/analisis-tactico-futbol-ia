@@ -55,7 +55,7 @@ Resultado (`python tools/comparar_reid.py`, 10 clips, azar entre compañeros 11,
   en su mejor variante (`COLOR_EN_REID` en `src/reid_modelos.py`). Para equipos se sigue usando el color.
 - Frente a rivales todos los modelos con color van bien (AUC ≥ 0,93): el problema siempre fueron los compañeros.
 
-**Prueba 2 (seguidor entero):** *[pendiente: `--seguimiento`]*
+**Prueba 2 (seguidor entero):** ver la etapa E15 de [`bitacora.md`](bitacora.md#e15--re-identificación-con-osnet-y-modelos-fundacionales): OSNet fútbol en modo normal, 42,4 % bien y 4,5 % de otro jugador (ResNet + color: 31,5 % y 25,5 %).
 
 Ojo al leer `osnet_soccernet`: se ajustó con recortes de SoccerNet; no sabemos si alguno de nuestros
 clips de evaluación estaba en su entrenamiento, así que su resultado podría ser optimista.

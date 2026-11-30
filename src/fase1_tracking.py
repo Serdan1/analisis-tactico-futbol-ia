@@ -197,7 +197,8 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
                    frame_inicio: int | None = None, n_galeria: int = 5, sep_galeria: int = 5,
                    vel_max_ms: float = 10.0, margen_m: float = 3.0, radio_conflicto_m: float = 2.0,
                    fps: float = 25.0, margen_cambio: float = 0.3,
-                   max_hueco_s: float | None = 0.5, dorsales: dict | None = None) -> pd.DataFrame:
+                   max_hueco_s: float | None = 0.5, dorsales: dict | None = None,
+                   confiar_tracker: bool = False) -> pd.DataFrame:
     """Sigue a UN jugador fotograma a fotograma usando su galería de apariencia.
 
     - Galería: huellas de los primeros `n_galeria` fotogramas del track elegido,
@@ -219,6 +220,9 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
       En 2e57b9_0 el cruce del 7 y el 21 se sigue corrigiendo (fotograma 293).
       Valores elegidos con SNGS-116..125: el test limpio son los demás clips.
     - Si ninguno baja de tau: "desconocido" en ese fotograma.
+    - Con confiar_tracker=True, si su número sigue ahí y nadie está pegado a él se
+      mantiene aunque su huella de ese fotograma pase de tau (postura rara, borroso):
+      el tracker solo casi nunca se equivoca en ese caso (2,1 % en SoccerNet).
     - Al recuperarlo tras perder su número, NO valen los números que estuvieron
       en la imagen a la vez que él: son otras personas. Sin esta regla, en
       SoccerNet (cámara cerrada, números que se pierden a menudo) el seguidor
@@ -263,7 +267,7 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
         if ultima_pos is not None and len(cand):
             radio = vel_max_ms * (f - ultimo_frame) / fps + margen_m
             cand = cand[np.hypot(cand.x_m - ultima_pos[0], cand.y_m - ultima_pos[1]) <= radio]
-        elegido, d_elegido, cambio, conflicto, por_dorsal = None, np.nan, False, False, False
+        elegido, d_elegido, cambio, conflicto, por_dorsal, sigue = None, np.nan, False, False, False, False
         if len(cand) and mi_dorsal is not None:
             dd = dorsal_de(cand.track_id)
             cand = cand[(dd == -1) | (dd == mi_dorsal) | (cand.track_id.to_numpy() == actual)]
@@ -278,6 +282,7 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
                 grupo_conf = np.flatnonzero(cerca <= radio_conflicto_m)   # incluye al propio
                 conflicto = len(grupo_conf) > 1
                 k = m
+                sigue = confiar_tracker and not conflicto
                 if conflicto:
                     mejor = grupo_conf[np.argmin(d[grupo_conf])]
                     if d[mejor] < d[m] - margen_cambio:
@@ -293,7 +298,7 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
                 else:
                     libres = np.flatnonzero(libres)
                     k = int(libres[np.argmin(d[libres])]) if len(libres) else None
-            if k is not None and (d[k] <= tau or suyo[k]):   # con su dorsal no hace falta parecerse
+            if k is not None and (d[k] <= tau or suyo[k] or sigue):   # con su dorsal no hace falta parecerse
                 elegido, d_elegido = cand.iloc[k], float(d[k])
                 cambio = int(elegido.track_id) != actual
                 actual = int(elegido.track_id)
