@@ -20,7 +20,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.dorsales import MODELO_DORSALES, LectorDorsales, dorsales_por_track  # noqa: E402
 from src.evaluacion_soccernet import cargar_verdad, emparejar, evaluar_clip  # noqa: E402
-from src.reid_modelos import tau_de  # noqa: E402
+from src.reid_modelos import COLOR_EN_REID, tau_de  # noqa: E402
 
 ORIGEN = Path("data/soccernet/SN-GSR-2025")
 
@@ -51,14 +51,15 @@ def main():
     a = ap.parse_args()
 
     lector = LectorDorsales(a.modelo, a.device)
-    tau = tau_de("resnet18")
+    tau, modelo = tau_de("resnet18"), "resnet18"
     filas = []
     for clip in a.clips:
         carpeta = Path(a.base) / clip
         if not (carpeta / "posiciones_todos.csv").exists():
             print(f"  ⚠ falta {carpeta}/posiciones_todos.csv"); continue
         if (carpeta / "huellas.json").exists():
-            tau = tau_de(json.load(open(carpeta / "huellas.json"))["modelo"]) or tau
+            modelo = json.load(open(carpeta / "huellas.json"))["modelo"]
+            tau = tau_de(modelo) or tau
         todos = pd.read_csv(carpeta / "posiciones_todos.csv")
         dors = dorsales_por_track(ORIGEN / clip / "img1", todos, lector, cada=a.cada, progreso=False)
         dors.to_csv(carpeta / "dorsales.csv", index=False)
@@ -67,7 +68,7 @@ def main():
         gt = ORIGEN / clip / "Labels-GameState.json"
         dic = {int(t): int(d) for t, d in zip(dors.track_id, dors.dorsal) if pd.notna(d)}
         for nombre, kw in [("sin_dorsal", {}), ("con_dorsal", {"dorsales": dic})]:
-            s = evaluar_clip(carpeta, gt, tau=tau, seguir_kw=dict(max_hueco_s=0.5, margen_cambio=0.3 * tau / 0.80,
+            s = evaluar_clip(carpeta, gt, tau=tau, usar_color=COLOR_EN_REID.get(modelo, True), seguir_kw=dict(max_hueco_s=0.5, margen_cambio=0.3 * tau / 0.80,
                                                                    **kw)).get("seguimiento", {}).get("reid", {})
             r[f"{nombre}_bien_pct"], r[f"{nombre}_otro_pct"] = s.get("bien_pct"), s.get("otro_pct")
         filas.append(r)

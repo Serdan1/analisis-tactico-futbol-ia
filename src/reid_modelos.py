@@ -30,6 +30,33 @@ MODELOS_REID = {
 }
 
 
+# ¿Se añade el color del torso a la huella para re-identificar? Decidido con la prueba 1 de
+# tools/comparar_reid.py (SNGS-116 a 125, rank-1 entre compañeros): a las OSNet de deportes el color
+# les empeora (87,5 -> 84,0 % con SoccerNet; 75,5 -> 72,5 % con SportsMOT) porque es igual para todo
+# el equipo; a ResNet (42 -> 49 %), OSNet de peatones (49 -> 54 %) y DINOv2 (49 -> 52 %) les ayuda.
+COLOR_EN_REID = {"resnet18": True, "osnet_msmt17": True, "osnet_sportsmot": False,
+                 "osnet_soccernet": False, "dinov2": True}
+
+
+def variante(modelo: str) -> str:
+    """Nombre de la variante que usa el sistema: 'osnet_soccernet' o 'resnet18+color'."""
+    return f"{modelo}+color" if COLOR_EN_REID.get(modelo, True) else modelo
+
+
+def huella_reid(embs: np.ndarray, modelo: str) -> np.ndarray:
+    """Huellas [red | color] -> las que usa la re-identificación con ese modelo (sin color si no ayuda).
+
+    Las de equipos siguen usando red + color: ahí el color es justo lo que importa.
+    """
+    return embs if COLOR_EN_REID.get(modelo, True) else quitar_color(embs)
+
+
+def quitar_color(embs: np.ndarray) -> np.ndarray:
+    """[red | color (128)] -> solo la red, otra vez con norma 1."""
+    x = np.asarray(embs[:, :-128], np.float32)
+    return (x / np.clip(np.linalg.norm(x, axis=1, keepdims=True), 1e-9, None)).astype(embs.dtype)
+
+
 # Umbral tau de cada modelo (distancia a la galería por encima de la cual "no es él").
 # Depende del modelo: se calibra con tools/comparar_reid.py y se guarda en models/tau_reid.json.
 TAU_RESNET = 0.80
@@ -37,13 +64,17 @@ RUTA_TAUS = "models/tau_reid.json"
 
 
 def tau_de(modelo: str) -> float | None:
-    """tau calibrado para un modelo (models/tau_reid.json), o 0.80 para resnet18. None si no hay."""
+    """tau calibrado para la variante que usa el sistema (models/tau_reid.json).
+
+    Si no está calibrado: 0.80 para resnet18 (el de siempre) y None para los demás.
+    """
     import json
     from pathlib import Path
+    clave = variante(modelo)
     if Path(RUTA_TAUS).exists():
         taus = json.loads(Path(RUTA_TAUS).read_text(encoding="utf-8"))
-        if modelo in taus:
-            return float(taus[modelo])
+        if clave in taus:
+            return float(taus[clave])
     return TAU_RESNET if modelo == "resnet18" else None
 
 

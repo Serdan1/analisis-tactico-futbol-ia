@@ -186,6 +186,10 @@ def fase_jugador(a, salida):
 
     # 2. Seguirlo con la galería (re-identificación, #9)
     tau = tau_para(a, salida)
+    from src.reid_modelos import huella_reid
+    ruta_h = salida / "huellas.json"
+    modelo_reid = json.load(open(ruta_h, encoding="utf-8"))["modelo"] if ruta_h.exists() else "resnet18"
+    embs = huella_reid(embs, modelo_reid)
     # margen para cambiar de número: 0,3 con tau 0,80 (ResNet); con otro modelo, a la misma escala
     dorsales = None
     if (salida / "dorsales.csv").exists():

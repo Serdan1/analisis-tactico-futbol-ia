@@ -102,3 +102,18 @@ def test_comparar_dorsales_con_verdad():
     r = comparar_con_verdad(todos, verdad, dors)
     assert (r["tracks"], r["leidos"], r["bien"], r["mal"]) == (2, 2, 1, 1)
     assert r["tiempo_con_dorsal_bien_pct"] == 50.0
+
+
+def test_variante_color_y_tau(tmp_path, monkeypatch):
+    import json
+    from src import reid_modelos as R
+    assert R.variante("resnet18") == "resnet18+color" and R.variante("osnet_soccernet") == "osnet_soccernet"
+    e = np.random.default_rng(0).normal(size=(4, 512 + 128)).astype(np.float16)
+    assert R.huella_reid(e, "resnet18") is e
+    sin = R.huella_reid(e, "osnet_soccernet")
+    assert sin.shape == (4, 512) and np.allclose(np.linalg.norm(sin.astype(np.float32), axis=1), 1, atol=1e-2)
+    ruta = tmp_path / "tau.json"
+    ruta.write_text(json.dumps({"osnet_soccernet": 0.558, "osnet_soccernet+color": 0.506}))
+    monkeypatch.setattr(R, "RUTA_TAUS", str(ruta))
+    assert R.tau_de("osnet_soccernet") == 0.558          # la variante sin color, que es la que se usa
+    assert R.tau_de("dinov2") is None and R.tau_de("resnet18") == 0.80

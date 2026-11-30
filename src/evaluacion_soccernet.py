@@ -193,7 +193,8 @@ def evaluar_equipos(m: pd.DataFrame, equipos: pd.DataFrame, sentido: dict, sx: i
 
 
 def evaluar_clip(carpeta_salida, ruta_json, tau=0.80, con_reid=True, max_jugadores=None,
-                 min_frames=250, seguir_kw=None) -> dict:
+                 min_frames=250, seguir_kw=None, usar_color: bool = True) -> dict:
+    """usar_color=False: re-identificar solo con la red, sin el color del torso (mejor con OSNet de fútbol)."""
     carpeta_salida = Path(carpeta_salida)
     todos = pd.read_csv(carpeta_salida / "posiciones_todos.csv")
     verdad = cargar_verdad(ruta_json)
@@ -206,6 +207,9 @@ def evaluar_clip(carpeta_salida, ruta_json, tau=0.80, con_reid=True, max_jugador
         res["equipos"] = evaluar_equipos(m, pd.read_csv(carpeta_salida / "equipos.csv"), sentido, sx)
     if con_reid and (carpeta_salida / "embeddings.npy").exists():
         embs = np.load(carpeta_salida / "embeddings.npy")
+        if not usar_color:
+            from .reid_modelos import quitar_color
+            embs = quitar_color(embs)
         res["seguimiento"], detalle = evaluar_seguimiento(todos, embs, m, tau, min_frames=min_frames,
                                                              max_jugadores=max_jugadores, seguir_kw=seguir_kw)
         detalle.to_csv(carpeta_salida / "evaluacion_seguimiento.csv", index=False)

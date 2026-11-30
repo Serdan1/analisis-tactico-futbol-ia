@@ -117,6 +117,7 @@ def main():
     ap.add_argument("--min_alto", type=int, default=20)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--seguimiento", action="store_true", help="prueba 2: el seguidor entero con cada modelo")
+    ap.add_argument("--repetir", action="store_true", help="con --seguimiento, repetir también la prueba 1")
     ap.add_argument("--base", default="outputs/puntos_congelado_mi4",
                     help="carpeta con los SNGS-XXX/ de nuestro sistema (cajas, tracker, equipos)")
     a = ap.parse_args()
@@ -136,54 +137,32 @@ def main():
         return 1
 
     # ---------------------------------------------------------------- prueba 1
-    consultas = {}
-    for k, clip in enumerate(clips, 1):
-        t0 = time.time()
-        v, embs, color = huellas_verdad(clip, extractores, a.cada, a.min_alto)
-        for n in extractores:
-            for con_color in (False, True):
-                clave = f"{n}+color" if con_color else n
-                e = combinar(embs[n], color, con_color)
-                c = pruebas_identificacion(v, e)
-                c["clip"] = clip
-                consultas.setdefault(clave, []).append(c)
-        print(f"  [{k}/{len(clips)}] {clip}: {len(v)} recortes ({time.time() - t0:.0f} s)", flush=True)
-
-    filas, taus = [], {}
-    for clave, lista in consultas.items():
-        c = pd.concat(lista)
-        tau, _ = calibrar_umbral(c.d_mismo, pd.concat([c.d_companero, c.d_rival.dropna()]))
-        far = (c.d_companero <= tau).mean()
-        filas.append(dict(modelo=clave, consultas=len(c),
-                          rank1_todos_pct=round(100 * c.rank1_todos.mean(), 1),
-                          rank1_companeros_pct=round(100 * c.rank1_companeros.mean(), 1),
-                          azar_companeros_pct=round(100 * (1 / (c.n_companeros + 1)).mean(), 1),
-                          auc_vs_companero=round(auc(c.d_mismo, c.d_companero), 3),
-                          auc_vs_rival=round(auc(c.d_mismo, c.d_rival.dropna()), 3),
-                          d_mismo_mediana=round(c.d_mismo.median(), 3),
-                          d_companero_mediana=round(c.d_companero.median(), 3),
-                          d_rival_mediana=round(c.d_rival.median(), 3),
-                          tau=round(tau, 3), acepta_companero_pct=round(100 * far, 1)))
-        if clave.endswith("+color"):
-            taus[clave[:-6]] = round(tau, 3)       # el sistema usa huella + color
-    tabla = pd.DataFrame(filas).sort_values("rank1_companeros_pct", ascending=False)
-    tabla.to_csv(SALIDA / "comparacion_identificacion.csv", index=False)
+    ruta_p1 = SALIDA / "comparacion_identificacion.csv"
+    if a.seguimiento and ruta_p1.exists() and not a.repetir:
+        print(f"Prueba 1: uso la ya guardada en {ruta_p1} (--repetir para volver a hacerla)")
+        tabla = pd.read_csv(ruta_p1)
+    else:
+        tabla = prueba_1(clips, extractores, a)
+        tabla.to_csv(ruta_p1, index=False)
     pd.set_option("display.width", 200)
     print("\nPrueba 1 · ¿el más parecido es él? (cajas reales, galería de 2-10 s antes)")
     print(tabla[["modelo", "rank1_todos_pct", "rank1_companeros_pct", "azar_companeros_pct",
                  "auc_vs_companero", "auc_vs_rival", "tau"]].to_string(index=False))
 
+    taus = dict(zip(tabla.modelo, tabla.tau))           # una por variante: "osnet_soccernet", "...+color"
     ruta_taus = Path(RUTA_TAUS)
     previos = json.loads(ruta_taus.read_text(encoding="utf-8")) if ruta_taus.exists() else {}
-    previos.update(taus)
+    previos = {k: v for k, v in previos.items() if k in taus or "+" in k}   # quitar claves del formato viejo
+    previos.update({k: float(v) for k, v in taus.items()})
     ruta_taus.parent.mkdir(exist_ok=True)
     ruta_taus.write_text(json.dumps(previos, indent=2), encoding="utf-8")
-    print(f"\n  tau calibrados (huella + color) guardados en {ruta_taus}")
+    print(f"\n  tau de cada variante guardados en {ruta_taus}")
 
     # ---------------------------------------------------------------- prueba 2
     if not a.seguimiento:
         print("\n  Para medir el seguidor entero: añade --seguimiento")
         return 0
+    from src.fase1_equipos import equipos_automaticos
     from src.fase1_tracking import calcular_embeddings
     base = Path(a.base)
     res = []
@@ -197,31 +176,74 @@ def main():
             for f in ["posiciones_todos.csv", "equipos.csv", "equipos.json", "homografia.csv"]:
                 if (orig / f).exists():
                     shutil.copy(orig / f, dest / f)
+            todos = pd.read_csv(dest / "posiciones_todos.csv")
             if not (dest / "embeddings.npy").exists():
-                todos = pd.read_csv(dest / "posiciones_todos.csv")
                 np.save(dest / "embeddings.npy",
                         calcular_embeddings(ORIGEN / clip / "img1", todos, ext, progreso=False))
-            # el margen para cambiar de número (0,3 con ResNet, tau 0,80) se escala con el tau del modelo
-            for modo, kw in [("normal", dict(max_hueco_s=None, margen_cambio=0.0)),
-                             ("prudente", dict(max_hueco_s=0.5, margen_cambio=0.3 * taus[n] / 0.80))]:
-                r = evaluar_clip(dest, ORIGEN / clip / "Labels-GameState.json", tau=taus[n], seguir_kw=kw)
-                s = r.get("seguimiento", {})
-                if "reid" in s:
-                    bien, otro = s["reid"]["bien_pct"], s["reid"]["otro_pct"]
-                    res.append(dict(modelo=n, modo=modo, clip=clip, bien_pct=bien, otro_pct=otro,
-                                    tracker_bien_pct=s["solo_tracker"]["bien_pct"],
-                                    tracker_otro_pct=s["solo_tracker"]["otro_pct"]))
+            embs = np.load(dest / "embeddings.npy")
+            # Equipos con las huellas de este modelo (red + color), si está el vídeo del clip
+            video = Path("data/clips") / f"{clip}.mp4"
+            if video.exists():
+                eq, sentido, _ = equipos_automaticos(video, todos, embs)
+                eq[["frame", "track_id", "clase", "equipo", "es_portero", "prob"]].to_csv(dest / "equipos.csv",
+                                                                                        index=False)
+                json.dump({"sentido": sentido}, open(dest / "equipos.json", "w", encoding="utf-8"),
+                          ensure_ascii=False, indent=2)
+            for con_color in (False, True):
+                clave = f"{n}+color" if con_color else n
+                tau = float(taus[clave])
+                for modo, kw in [("normal", dict(max_hueco_s=None, margen_cambio=0.0)),
+                                 ("prudente", dict(max_hueco_s=0.5, margen_cambio=0.3 * tau / 0.80))]:
+                    r = evaluar_clip(dest, ORIGEN / clip / "Labels-GameState.json", tau=tau, seguir_kw=kw,
+                                     usar_color=con_color)
+                    s = r.get("seguimiento", {})
+                    if "reid" in s:
+                        res.append(dict(modelo=clave, modo=modo, clip=clip,
+                                        bien_pct=s["reid"]["bien_pct"], otro_pct=s["reid"]["otro_pct"],
+                                        tracker_bien_pct=s["solo_tracker"]["bien_pct"],
+                                        tracker_otro_pct=s["solo_tracker"]["otro_pct"],
+                                        equipos_pct=r.get("equipos", {}).get("acierto_pct")))
             print(f"  {n} · {clip} listo", flush=True)
     if res:
         df = pd.DataFrame(res)
         df.to_csv(SALIDA / "comparacion_seguimiento_por_clip.csv", index=False)
-        t = df.groupby(["modelo", "modo"])[["bien_pct", "otro_pct", "tracker_bien_pct", "tracker_otro_pct"]].mean()
+        t = df.groupby(["modelo", "modo"])[["bien_pct", "otro_pct", "tracker_bien_pct", "tracker_otro_pct",
+                                            "equipos_pct"]].mean()
         t["precision_pct"] = 100 * t.bien_pct / (t.bien_pct + t.otro_pct)
-        t = t.round(1).reset_index()
+        t = t.round(1).reset_index().sort_values(["modo", "bien_pct"], ascending=[True, False])
         t.to_csv(SALIDA / "comparacion_seguimiento.csv", index=False)
         print("\nPrueba 2 · seguidor entero (media de los clips)")
         print(t.to_string(index=False))
     return 0
+
+
+def prueba_1(clips, extractores, a) -> pd.DataFrame:
+    consultas = {}
+    for k, clip in enumerate(clips, 1):
+        t0 = time.time()
+        v, embs, color = huellas_verdad(clip, extractores, a.cada, a.min_alto)
+        for n in extractores:
+            for con_color in (False, True):
+                clave = f"{n}+color" if con_color else n
+                c = pruebas_identificacion(v, combinar(embs[n], color, con_color))
+                c["clip"] = clip
+                consultas.setdefault(clave, []).append(c)
+        print(f"  [{k}/{len(clips)}] {clip}: {len(v)} recortes ({time.time() - t0:.0f} s)", flush=True)
+    filas = []
+    for clave, lista in consultas.items():
+        c = pd.concat(lista)
+        tau, _ = calibrar_umbral(c.d_mismo, pd.concat([c.d_companero, c.d_rival.dropna()]))
+        filas.append(dict(modelo=clave, consultas=len(c),
+                          rank1_todos_pct=round(100 * c.rank1_todos.mean(), 1),
+                          rank1_companeros_pct=round(100 * c.rank1_companeros.mean(), 1),
+                          azar_companeros_pct=round(100 * (1 / (c.n_companeros + 1)).mean(), 1),
+                          auc_vs_companero=round(auc(c.d_mismo, c.d_companero), 3),
+                          auc_vs_rival=round(auc(c.d_mismo, c.d_rival.dropna()), 3),
+                          d_mismo_mediana=round(c.d_mismo.median(), 3),
+                          d_companero_mediana=round(c.d_companero.median(), 3),
+                          d_rival_mediana=round(c.d_rival.median(), 3),
+                          tau=round(tau, 3), acepta_companero_pct=round(100 * (c.d_companero <= tau).mean(), 1)))
+    return pd.DataFrame(filas).sort_values("rank1_companeros_pct", ascending=False)
 
 
 if __name__ == "__main__":
