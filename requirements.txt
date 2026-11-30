@@ -9,6 +9,10 @@ trackers
 opencv-python
 scikit-learn
 
+# Re-identificación: OSNet (librería reid de Roboflow, versión fija) y DINOv2 (timm)
+reid==0.1.0
+timm
+
 # Fase 2: métricas y gráficas
 numpy
 pandas

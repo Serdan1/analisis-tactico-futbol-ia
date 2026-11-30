@@ -1,6 +1,7 @@
 """Etiquetas de los 32 puntos del campo a partir de SoccerNet GSR (tarea #17).
 
-    python tools/etiquetas_puntos_soccernet.py            # split train, 1 de cada 10 fotogramas
+    python tools/etiquetas_puntos_soccernet.py                       # split train, 1 de cada 10 fotogramas
+    python tools/etiquetas_puntos_soccernet.py --split train valid   # más estadios (115 clips)
 
 Idea: SoccerNet da, para cada jugador, dónde están sus pies en la imagen (px) y
 en el campo (m). Esos puntos del suelo definen la homografía real del
@@ -15,6 +16,7 @@ Salida en data/puntos_campo/ (formato YOLO-pose):
     puntos_campo.yaml
     muestras.jpg   (unas cuantas imágenes con sus etiquetas dibujadas, para revisar)
 La validación son clips distintos de los de entrenamiento (los últimos --val_clips).
+Nunca se usan clips del split test: con ellos evaluamos.
 """
 import argparse
 import json
@@ -84,19 +86,30 @@ def etiqueta(H, ancho, alto, margen=2):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="train")
+    ap.add_argument("--split", nargs="+", default=["train"], choices=["train", "valid", "validation"],
+                    help="uno o varios splits (nunca test: es el que usamos para evaluar)")
     ap.add_argument("--cada", type=int, default=10, help="un fotograma de cada N")
     ap.add_argument("--val_clips", type=int, default=7, help="clips que se reservan para validación")
     ap.add_argument("--min_personas", type=int, default=6)
     a = ap.parse_args()
 
     info = json.load(open(ORIGEN / "sequences_info.json"))
-    nombres = [s["name"] for s in info["train" if a.split == "train" else a.split]]
-    clips = [c for c in nombres if (ORIGEN / c / "Labels-GameState.json").exists()]
-    if not clips:
-        print(f"✗ No hay clips del split {a.split} en {ORIGEN}: ejecuta tools/descargar_soccernet.py --split {a.split}")
-        return 1
+    clips = []
+    for split in dict.fromkeys(a.split):
+        clave = "validation" if split == "valid" else split
+        nombres = [s["name"] for s in info[clave]]
+        hay = [c for c in nombres if (ORIGEN / c / "Labels-GameState.json").exists()]
+        if not hay:
+            print(f"✗ No hay clips del split {split} en {ORIGEN}: "
+                  f"ejecuta tools/descargar_soccernet.py --split {'valid' if clave == 'validation' else split}")
+            return 1
+        print(f"  {split}: {len(hay)} clips")
+        clips += hay
     val = set(clips[-a.val_clips:]) if a.val_clips > 0 else set()
+    # Empezar de cero: si no, quedan imágenes de una ejecución anterior (y un clip podría
+    # acabar a la vez en train y en val)
+    for p in ["images", "labels"]:
+        shutil.rmtree(DESTINO / p, ignore_errors=True)
     for p in ["images/train", "images/val", "labels/train", "labels/val"]:
         (DESTINO / p).mkdir(parents=True, exist_ok=True)
 

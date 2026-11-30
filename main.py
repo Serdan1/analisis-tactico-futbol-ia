@@ -6,7 +6,7 @@
 Fases (cada una guarda su resultado en outputs/<clip>/ y la siguiente lo lee):
 
     1. video       vídeo -> posiciones_todos.csv + homografia.csv     (YOLO + ByteTrack + homografía, GPU)
-    2. huellas     -> embeddings.npy                                  (ResNet-18 + color, GPU)
+    2. huellas     -> embeddings.npy                                  (--reid: ResNet-18, OSNet o DINOv2, + color; GPU)
     3. equipos     -> equipos.csv + equipos.json                      (K-Means + KNN, sentido de ataque)
     4. jugador     -> posiciones.csv                                  (re-identificación con galería y tau)
     5. metricas    -> metricas.json + figuras                         (Alex)
@@ -92,13 +92,35 @@ def fase_video(a, salida):
 
 
 def fase_huellas(a, salida):
-    from src.fase1_tracking import ExtractorApariencia, calcular_embeddings
+    from src.fase1_tracking import calcular_embeddings
+    from src.reid_modelos import crear_extractor
     necesita(salida / "posiciones_todos.csv", "video")
     todos = pd.read_csv(salida / "posiciones_todos.csv")
-    extractor = ExtractorApariencia(a.device, pesos=str(PESOS_RESNET) if PESOS_RESNET.exists() else None)
+    print(f"  Modelo de re-identificación: {a.reid}")
+    try:
+        extractor = crear_extractor(a.reid, a.device,
+                                    pesos_resnet=str(PESOS_RESNET) if PESOS_RESNET.exists() else None)
+    except ImportError as e:
+        raise ErrorPipeline(str(e))
     embs = calcular_embeddings(a.video, todos, extractor, progreso=not a.silencio)
     np.save(salida / "embeddings.npy", embs)
-    return dict(huellas=int(len(embs)))
+    json.dump({"modelo": a.reid, "dim": int(embs.shape[1])},
+              open(salida / "huellas.json", "w", encoding="utf-8"))
+    return dict(huellas=int(len(embs)), reid=a.reid)
+
+
+def tau_para(a, salida) -> float:
+    """--tau si se ha dado; si no, el calibrado para el modelo con que se hicieron las huellas."""
+    from src.reid_modelos import tau_de
+    if a.tau is not None:
+        return a.tau
+    ruta = salida / "huellas.json"
+    modelo = json.load(open(ruta, encoding="utf-8"))["modelo"] if ruta.exists() else "resnet18"
+    tau = tau_de(modelo)
+    if tau is None:
+        raise ErrorPipeline(f"No hay tau calibrado para las huellas de '{modelo}'. "
+                            "Calíbralo con tools/comparar_reid.py o pásalo con --tau.")
+    return tau
 
 
 def fase_equipos(a, salida):
@@ -147,7 +169,9 @@ def fase_jugador(a, salida):
                             f"En el primer fotograma están: {primeros}. Prueba con --clic.")
 
     # 2. Seguirlo con la galería (re-identificación, #9)
-    seg = seguir_jugador(todos, embs, track_id, a.tau, frame_inicio=a.frame_inicio)
+    tau = tau_para(a, salida)
+    # margen para cambiar de número: 0,3 con tau 0,80 (ResNet); con otro modelo, a la misma escala
+    seg = seguir_jugador(todos, embs, track_id, tau, frame_inicio=a.frame_inicio, margen_cambio=0.3 * tau / 0.80)
     cambios = seg[seg.cambio_id == 1]
     for r in cambios.itertuples():
         print(f"  fotograma {r.frame}: el tracker le cambió el número → ahora es el {r.track_id}")
@@ -251,7 +275,11 @@ def main(argv=None):
     ap.add_argument("--campo", default=None,
                     help="medidas reales del campo LARGOxANCHO en metros, p. ej. 100x64 (por defecto 105x68)")
     ap.add_argument("--min_inliers", type=int, default=4, help="inliers mínimos para aceptar una homografía")
-    ap.add_argument("--tau", type=float, default=TAU_POR_DEFECTO, help="umbral de re-identificación")
+    ap.add_argument("--tau", type=float, default=None,
+                    help="umbral de re-identificación (por defecto, el calibrado para el modelo de --reid)")
+    ap.add_argument("--reid", default="resnet18",
+                    choices=["resnet18", "osnet_msmt17", "osnet_sportsmot", "osnet_soccernet", "dinov2"],
+                    help="modelo para las huellas de apariencia (fase huellas)")
     ap.add_argument("--device", default=None, help="cuda o cpu (por defecto, cuda si hay GPU)")
     ap.add_argument("--silencio", action="store_true", help="menos mensajes de progreso")
     a = ap.parse_args(argv)
@@ -289,7 +317,7 @@ def main(argv=None):
     resumen = json.load(open(ruta_resumen, encoding="utf-8")) if ruta_resumen.exists() else {}
     resumen.update(clip=video.name, device=a.device)
     textos = {"video": "Detectar jugadores y pasar el campo a metros (GPU, el paso más lento)",
-              "huellas": "Huellas de apariencia de cada jugador (ResNet-18 + color)",
+              "huellas": "Huellas de apariencia de cada jugador (--reid + color)",
               "equipos": "Separar equipos y sentido de ataque",
               "jugador": "Seguir al jugador elegido (re-identificación)",
               "metricas": "Métricas y figuras", "informe": "Informe con el LLM"}

@@ -93,38 +93,36 @@ def color_torso(frame_bgr: np.ndarray, x1, y1, x2, y2) -> np.ndarray:
     return (hist / (np.linalg.norm(hist) + 1e-9)).astype(np.float32)
 
 
-def calcular_embeddings(video, todos: pd.DataFrame, extractor: ExtractorApariencia,
+def calcular_embeddings(video, todos: pd.DataFrame, extractor,
                         con_color: bool = True, progreso: bool = True) -> np.ndarray:
     """Huella de cada fila de posiciones_todos.csv (necesita las columnas x1, y1, x2, y2).
 
-    Devuelve (len(todos), 640) = ResNet-18 (512) + color del torso (128), en el
-    mismo orden que las filas, con norma 1. Con con_color=False, solo ResNet (512).
+    Devuelve (len(todos), D + 128) = red (D: 512 con ResNet-18 u OSNet) + color del
+    torso (128), en el mismo orden que las filas, con norma 1. Con con_color=False,
+    solo la red. `video` puede ser un .mp4 o una carpeta de jpg (SoccerNet).
+    `extractor`: ExtractorApariencia o uno de src/reid_modelos.crear_extractor().
     Sirve para la re-identificación (#9) y para separar equipos (#10).
     """
+    from .dorsales import fotogramas
     if not {"x1", "y1", "x2", "y2"} <= set(todos.columns):
         raise ValueError("posiciones_todos.csv no tiene las cajas: vuelve a ejecutar procesar_video")
-    embs = np.zeros((len(todos), 640 if con_color else 512), np.float32)
+    dim = getattr(extractor, "dim", 512)
+    embs = np.zeros((len(todos), dim + 128 if con_color else dim), np.float32)
     por_frame = todos.reset_index(drop=True).groupby("frame").indices
-    cap = cv2.VideoCapture(str(video))
     frames = sorted(por_frame)
-    cap.set(cv2.CAP_PROP_POS_FRAMES, frames[0])
-    actual = frames[0]
-    for k, f in enumerate(frames):
-        while actual < f:          # avanzar sin decodificar de más
-            cap.grab(); actual += 1
-        ok, frame = cap.read(); actual += 1
-        if not ok:
-            break
+    for k, (f, frame) in enumerate(fotogramas(video, frames)):
         filas = por_frame[f]
         cajas = todos.iloc[filas][["x1", "y1", "x2", "y2"]].to_numpy()
-        e = extractor([recortar(frame, *c) for c in cajas])
+        if hasattr(extractor, "de_cajas"):
+            e = extractor.de_cajas(frame, cajas)
+        else:
+            e = extractor([recortar(frame, *c) for c in cajas])
         if con_color:
             col = np.stack([color_torso(frame, *c) for c in cajas])
             e = np.hstack([e, col]) / np.sqrt(2)       # las dos partes pesan lo mismo
         embs[filas] = e
         if progreso and k % 100 == 0:
             print(f"  embeddings: fotograma {k}/{len(frames)}", flush=True)
-    cap.release()
     return embs
 
 

@@ -24,10 +24,13 @@ def main():
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--datos", default="data/puntos_campo/puntos_campo.yaml")
     ap.add_argument("--device", default="0")
+    ap.add_argument("--nombre", default=None,
+                    help="nombre del modelo (models/puntos_<nombre>.pt); por defecto congelado/completo. "
+                         "Usa otro para no machacar un modelo que ya funciona, p. ej. congelado_v2")
     a = ap.parse_args()
 
     from ultralytics import YOLO
-    nombre = "congelado" if a.congelar else "completo"
+    nombre = a.nombre or ("congelado" if a.congelar else "completo")
     modelo = YOLO("models/football-pitch-detection.pt")
     modelo.train(
         data=a.datos, epochs=a.epocas, imgsz=a.imgsz, batch=a.batch, device=a.device,
