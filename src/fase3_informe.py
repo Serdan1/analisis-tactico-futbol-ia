@@ -11,8 +11,9 @@ Configuración opcional del LLM mediante variables de entorno:
   OPENAI_API_KEY=... y OPENAI_MODEL=gpt-4o-mini
 
 No requiere dependencias adicionales: utiliza la biblioteca estándar.
+
+Responsable: Pablo Castro
 """
-"Pablo Castro"
 from __future__ import annotations
 
 import json
