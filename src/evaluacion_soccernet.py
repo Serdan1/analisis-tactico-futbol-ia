@@ -216,3 +216,43 @@ def evaluar_clip(carpeta_salida, ruta_json, tau=0.80, con_reid=True, max_jugador
     m.to_csv(carpeta_salida / "evaluacion_parejas.csv", index=False)
     json.dump(res, open(carpeta_salida / "evaluacion.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     return res
+
+
+# --------------------------------------------------------------------------- conjuntos por partido
+ORIGEN_SN = Path("data/soccernet/SN-GSR-2025")
+VALIDACION_PROPIA = [f"SNGS-{n}" for n in range(116, 126)]   # 10 clips del split test (partido 7)
+
+
+def info_clip(ruta) -> dict:
+    """Cabecera "info" de un Labels-GameState.json sin leer los ~20 MB del fichero."""
+    import re
+    with open(ruta, encoding="utf-8") as f:
+        inicio = f.read(4000)
+    m = re.search(r'"info"\s*:\s*(\{[^{}]*\})', inicio)
+    return json.loads(m.group(1)) if m else json.load(open(ruta, encoding="utf-8"))["info"]
+
+
+def clips_del_conjunto(nombre: str, origen: Path = ORIGEN_SN) -> list[str]:
+    """Clips descargados de un conjunto. Los conjuntos para decidir y medir se separan por PARTIDO.
+
+    train, validation, test : los splits de SoccerNet
+    decidir                 : split validation (3 partidos) + SNGS-116 a 125 (partido 7). Para elegir.
+    test_independiente      : clips de test de partidos que no están en "decidir". Para medir, una vez.
+    test_final              : el test de E11 (test sin SNGS-116 a 125); incluye clips del partido 7.
+    """
+    s = json.load(open(origen / "sequences_info.json"))
+    hay = lambda c: (origen / c / "Labels-GameState.json").exists()  # noqa: E731
+    split = {k: [x["name"] for x in s.get(k, []) if hay(x["name"])] for k in ("train", "validation", "test")}
+    if nombre in split:
+        return split[nombre]
+    decidir = split["validation"] + [c for c in VALIDACION_PROPIA if hay(c)]
+    if nombre == "decidir":
+        return decidir
+    if nombre == "test_final":
+        return [c for c in split["test"] if c not in VALIDACION_PROPIA]
+    if nombre == "test_independiente":
+        partidos_decidir = {info_clip(origen / c / "Labels-GameState.json").get("game_id") for c in decidir}
+        return [c for c in split["test"]
+                if info_clip(origen / c / "Labels-GameState.json").get("game_id") not in partidos_decidir]
+    raise ValueError(f"Conjunto desconocido: {nombre}")
+

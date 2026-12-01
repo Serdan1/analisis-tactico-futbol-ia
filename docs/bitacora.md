@@ -879,27 +879,78 @@ Cada vez que se mira el test se pierde un poco de su independencia. La regla es 
 | 4 | Sistema entero con el modelo de más estadios (E18) | No: el modelo se eligió con la validación. Sirvió para descartar una hipótesis (E15), no para ajustar |
 
 Como el test se ha mirado varias veces, **la medición definitiva se hará una sola vez al final**, con todo congelado
-(modelo de puntos, re-ID, seguidor, dorsales) y apuntado aquí antes de ejecutarla.
+(modelo de puntos, re-ID, seguidor, dorsales) y apuntado aquí antes de ejecutarla. Y además (ver 4.5) solo con los
+partidos que no se han usado para decidir.
 
 ### 4.5 Fuga de datos: separar por partido
 
 Cada clip es un trozo de 30 s de un partido. Dos clips del mismo partido comparten estadio, cámara, equipaciones y
 jugadores. Si uno se usa para entrenar o decidir y otro para evaluar, la evaluación es más fácil de lo que parece.
 
-- ⏳ **Comprobación pendiente** (`python tools/comprobar_metodologia.py`):
-  - ¿algún partido de entrenamiento está también en la evaluación?
-  - ¿nuestros 10 clips de validación comparten partido con los 39 del test final?
-  - ¿los clips de validación interna de YOLO comparten partido con sus clips de entrenamiento?
-- Los clips SNGS-187 a 200 parecen ser de un solo estadio, así que el "otro estadio" del test pesa como **un** caso,
-  no como 14 independientes.
-- **OSNet fútbol** se entrenó con recortes de SoccerNet y no sabemos de qué partidos. Si coinciden con los nuestros,
-  su ventaja sería en parte memoria. Por eso se da también el resultado de **OSNet deportes** (sin SoccerNet).
+**Resultado de `python tools/comprobar_metodologia.py`:**
+
+| Conjunto | Clips | Partidos |
+|---|---|---|
+| Entrenamiento del modelo de puntos (split train) | 57 | 3 |
+| Entrenamiento con más estadios (split validation, E18) | 58 | 3 |
+| Nuestra validación (SNGS-116 a 125) | 10 | **1** (partido 7) |
+| Nuestro test final (39 clips) | 39 | 3: partido 8 (19 clips), partido 11 (14), **partido 7 (6)** |
+
+- ✅ **Ningún partido de entrenamiento está en la evaluación.** El modelo de puntos se ha medido siempre en partidos que
+  no ha visto: sus resultados en metros son limpios.
+- ❌ **6 clips del test final son del mismo partido que nuestra validación** (el 7). Con ellos decidimos el seguidor,
+  tau y OSNet, así que en esos 6 clips el test no es independiente.
+- ❌ **Todas las decisiones de E9 a E18 se tomaron con un solo partido.** Lo que funciona con sus dos equipaciones,
+  su estadio y su cámara puede no ser lo mejor en general (por ejemplo, el tau o si el color ayuda).
+- ⚠️ **Hay muy pocos partidos**: el test independiente son 2 partidos (8 y 11). Las cifras medias dependen mucho de
+  cuáles sean. El "otro estadio" (SNGS-187 a 200) es el partido 11: es un caso, no 14.
+- ⚠️ **OSNet fútbol** se entrenó con recortes de SoccerNet de partidos que no conocemos. Por eso se da también OSNet
+  deportes, que no usa SoccerNet.
 
 ### 4.6 Cuánto nos podemos fiar de cada cifra
 
-Con pocos partidos, la cifra media puede moverse mucho por azar. Los intervalos de confianza del 95 % se calculan
-**remuestreando partidos enteros** (bootstrap por grupos), no clips: si se remuestrearan clips, los intervalos
-saldrían falsamente estrechos. ⏳ *Pendiente de `tools/comprobar_metodologia.py`.*
+Con pocos partidos, la media puede cambiar mucho según cuáles entren. Los clips de un partido no son independientes,
+así que los intervalos de confianza hay que calcularlos **remuestreando partidos**, no clips. Con 2 o 3 partidos
+ese intervalo no significa nada, así que se dan **los resultados de cada partido por separado**
+(`outputs/metodologia_intervalos.csv`). Si los partidos dicen lo mismo, la conclusión es más sólida; si no, se dice.
+
+### 4.7 Protocolo corregido
+
+**🔀 Decisión: repetir las decisiones con más partidos y medir una sola vez en partidos que nadie ha tocado.**
+
+```mermaid
+flowchart LR
+    subgraph E["Entrenar"]
+        T1["split train<br/>3 partidos"]
+    end
+    subgraph D["DECIDIR (4 partidos)"]
+        D1["split validation<br/>3 partidos, 58 clips"]
+        D2["SNGS-116 a 125<br/>partido 7"]
+    end
+    subgraph M["MEDIR una vez (2 partidos)"]
+        M1["test independiente<br/>partidos 8 y 11, 33 clips"]
+    end
+    T1 -->|"modelo de puntos de E9"| D
+    D -->|"re-ID, seguidor, tau,<br/>dorsales: se eligen aquí"| C["Configuración<br/>congelada y apuntada"]
+    C --> M
+    X["6 clips de test<br/>del partido 7"] -.->|"se informan aparte,<br/>no cuentan"| M
+```
+
+- **Decidir** con el split *validation* de SoccerNet (3 partidos) + el partido 7: 4 partidos en vez de 1. Para que
+  las posiciones sean de partidos no vistos, en este conjunto se usa el modelo de puntos de E9 (entrenado solo con el
+  split train).
+- Se repiten con él la prueba 1 de re-ID, la prueba 2 y el ajuste del seguidor. Si sale lo mismo que con el
+  partido 7, la decisión era sólida; si no, se cambia.
+- **Medir** una sola vez, al final, en el **test independiente** (partidos 8 y 11): con el modelo de puntos de E18
+  (que no ha visto esos partidos) y la configuración congelada. Resultados por partido.
+- **Contradicción a reconocer:** el modelo de puntos de E18 se entrenó con el split validation, que ahora usamos para
+  decidir. Por eso en "decidir" se usa el de E9, y el de E18 solo se mide en el test independiente.
+- Las cifras anteriores (E11, E15, E18) se mantienen en la bitácora tal como salieron, con esta advertencia.
+
+Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_independiente`):
+`evaluar_soccernet.py --conjunto decidir --modelo_campo models/puntos_congelado.pt --sin_reid` ·
+`comparar_reid.py --conjunto decidir --etiqueta decidir [--seguimiento]` ·
+`ajustar_seguidor.py --conjunto decidir --etiqueta decidir`.
 
 ---
 
@@ -931,6 +982,7 @@ saldrían falsamente estrechos. ⏳ *Pendiente de `tools/comprobar_metodologia.p
 | D20 | Detectar cortes y descartar planos no tácticos | Tratar el vídeo como un plano | El tracker mezclaría personas entre planos | E17 |
 | D21 | Reentrenar con train + validation, nunca con test | Reentrenar con el test | El test tiene que seguir sin verse | E18 |
 | D21b | El modelo con más estadios pasa a ser el de por defecto | Mantener el de E9 | Validación: 1,18 → 0,80 m (9 de 10 clips); test, otro estadio: 4,44 → 2,22 m | `mas_estadios.png` |
+| D22 | Separar por partido: decidir con 4 partidos (validation + partido 7) y medir una vez con los partidos 8 y 11 | Seguir con la división por clips | La validación era 1 solo partido y 6 clips del test eran de ese partido | Sección 4.5 |
 
 ## 6. Lo que no hemos logrado (todavía)
 

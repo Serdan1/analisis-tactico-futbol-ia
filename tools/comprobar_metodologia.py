@@ -84,23 +84,26 @@ def main():
     print("  ¿Partidos de nuestra validación que también están en nuestro test final?",
           comunes or "ninguno ✅")
     if comunes:
-        n = p[(p.uso == "nuestro test final") & p.partido.isin(comunes)].shape[0]
-        print(f"   ⚠ {n} clips del test final son de partidos con los que decidimos: ese test no es del todo independiente")
+        malos = p[(p.uso == "nuestro test final") & p.partido.isin(comunes)]["clip"].tolist()
+        print(f"   ⚠ {len(malos)} clips del test final son de partidos con los que decidimos: {', '.join(malos)}")
+        print("     El test independiente de verdad son los partidos", sorted(test - val))
 
     val_yolo = sorted({f.stem.rsplit("_", 1)[0] for f in Path("data/puntos_campo/images/val").glob("*.jpg")})
     if val_yolo:
-        pv = set(p[p.clip.isin(val_yolo)].partido)
-        pe = set(p[p.uso.str.startswith("entrenamiento") & ~p.clip.isin(val_yolo)].partido)
+        pv = set(p[p["clip"].isin(val_yolo)].partido)
+        pe = set(p[p.uso.str.startswith("entrenamiento") & ~p["clip"].isin(val_yolo)].partido)
         print(f"\n  Validación interna de YOLO (curvas de pérdida): {len(val_yolo)} clips, partidos {sorted(pv)}")
         print("  ¿Comparten partido con los clips de entrenamiento de YOLO?", sorted(pv & pe) or "no ✅",
               "(si comparten, la curva de validación es optimista)")
 
-    print("\n2. INTERVALOS DE CONFIANZA DEL 95 % (remuestreando partidos)")
-    grupo = dict(zip(p.clip, p.partido))
+    print("\n2. RESULTADOS POR PARTIDO (los clips de un partido no son independientes)")
+    grupo = dict(zip(p["clip"], p.partido))
     filas = []
     tablas = {"outputs/homografia_comparacion_por_clip.csv": ("modelo", ["mediana_m"]),
               "outputs/soccernet_resultados_desde10.csv": (None, ["error_mediana_m", "reid_bien_pct", "reid_otro_pct"]),
               "outputs/soccernet_resultados_desde10_osnet_soccernet.csv":
+                  (None, ["error_mediana_m", "reid_bien_pct", "reid_otro_pct", "tracker_bien_pct"]),
+              "outputs/puntos_congelado_v2_mi4/soccernet_resultados.csv":
                   (None, ["error_mediana_m", "reid_bien_pct", "reid_otro_pct", "tracker_bien_pct"])}
     for ruta, (columna_modelo, medidas) in tablas.items():
         if not Path(ruta).exists():
@@ -118,11 +121,21 @@ def main():
                     continue
                 v = g[med].dropna()
                 estad = np.median if med.endswith("_m") else np.mean
-                lo, hi = bootstrap_por_partido(v, g.loc[v.index, "partido"], estad=estad)
-                filas.append(dict(tabla=Path(ruta).name, grupo=" · ".join(map(str, np.atleast_1d(clave))),
-                                  medida=med, estadistico="mediana" if estad is np.median else "media",
-                                  valor=round(float(estad(v)), 2), ic95_bajo=round(lo, 2), ic95_alto=round(hi, 2),
-                                  clips=len(v), partidos=g.partido.nunique()))
+                n_part = g.loc[v.index, "partido"].nunique()
+                # con menos de 5 partidos un intervalo por bootstrap no significa nada: se da el rango por partido
+                if n_part >= 5:
+                    lo, hi = bootstrap_por_partido(v, g.loc[v.index, "partido"], estad=estad)
+                else:
+                    por_p = g.loc[v.index].groupby("partido")[med].agg(estad)
+                    lo, hi = por_p.min(), por_p.max()
+                fila = dict(tabla=Path(ruta).name, grupo=" · ".join(map(str, np.atleast_1d(clave))),
+                            medida=med, estadistico="mediana" if estad is np.median else "media",
+                            valor=round(float(estad(v)), 2),
+                            rango=("IC95 " if n_part >= 5 else "por partido ") + f"{lo:.2f}-{hi:.2f}",
+                            clips=len(v), partidos=n_part)
+                for part, gg in g.loc[v.index].groupby("partido"):
+                    fila[f"partido_{part}"] = round(float(estad(gg[med])), 2)
+                filas.append(fila)
     if filas:
         r = pd.DataFrame(filas)
         r.to_csv("outputs/metodologia_intervalos.csv", index=False)

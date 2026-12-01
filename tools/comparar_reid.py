@@ -113,15 +113,24 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--modelos", nargs="+", default=list(MODELOS_REID), choices=list(MODELOS_REID))
     ap.add_argument("--clips", nargs="+", default=[f"SNGS-{n}" for n in range(116, 126)])
+    ap.add_argument("--conjunto", choices=["decidir", "test_independiente", "test_final", "validation", "test"],
+                    help="clips de un conjunto separado por partido (ver src.evaluacion_soccernet.clips_del_conjunto)")
+    ap.add_argument("--etiqueta", default="", help="subcarpeta de outputs/reid/ para no pisar resultados anteriores")
     ap.add_argument("--cada", type=int, default=5, help="1 de cada N fotogramas en la prueba 1")
     ap.add_argument("--min_alto", type=int, default=20)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--seguimiento", action="store_true", help="prueba 2: el seguidor entero con cada modelo")
     ap.add_argument("--repetir", action="store_true", help="con --seguimiento, repetir también la prueba 1")
-    ap.add_argument("--base", default="outputs/puntos_congelado_mi4",
-                    help="carpeta con los SNGS-XXX/ de nuestro sistema (cajas, tracker, equipos)")
+    ap.add_argument("--base", nargs="+", default=["outputs/puntos_congelado_mi4", "outputs"],
+                    help="carpetas con los SNGS-XXX/ de nuestro sistema (cajas, tracker, equipos); "
+                         "para cada clip se usa la primera que lo tenga")
     a = ap.parse_args()
 
+    global SALIDA
+    SALIDA = Path("outputs/reid") / a.etiqueta if a.etiqueta else Path("outputs/reid")
+    if a.conjunto:
+        from src.evaluacion_soccernet import clips_del_conjunto
+        a.clips = clips_del_conjunto(a.conjunto)
     clips = [c for c in a.clips if (ORIGEN / c / "Labels-GameState.json").exists()]
     if not clips:
         print(f"✗ No están los clips en {ORIGEN}"); return 1
@@ -164,13 +173,12 @@ def main():
         return 0
     from src.fase1_equipos import equipos_automaticos
     from src.fase1_tracking import calcular_embeddings
-    base = Path(a.base)
     res = []
     for n, ext in extractores.items():
         for clip in clips:
-            orig = base / clip
-            if not (orig / "posiciones_todos.csv").exists():
-                print(f"  ⚠ falta {orig}/posiciones_todos.csv (ejecuta recalcular_con_modelo.py)"); continue
+            orig = next((Path(b) / clip for b in a.base if (Path(b) / clip / "posiciones_todos.csv").exists()), None)
+            if orig is None:
+                print(f"  ⚠ falta {clip}/posiciones_todos.csv en {a.base} (ejecuta evaluar_soccernet.py)"); continue
             dest = SALIDA / n / clip
             dest.mkdir(parents=True, exist_ok=True)
             for f in ["posiciones_todos.csv", "equipos.csv", "equipos.json", "homografia.csv"]:

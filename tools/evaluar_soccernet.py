@@ -71,11 +71,17 @@ def main():
     ap.add_argument("--solo_evaluar", action="store_true", help="no ejecutar main.py: solo evaluar lo que ya hay")
     ap.add_argument("--sin_reid", action="store_true", help="no evaluar el seguimiento de cada jugador (más rápido)")
     ap.add_argument("--max_jugadores", type=int, default=None, help="seguir como mucho N jugadores por clip")
+    ap.add_argument("--conjunto", choices=["decidir", "test_independiente", "test_final", "validation", "test"],
+                    help="clips de un conjunto separado por partido (ver src.evaluacion_soccernet.clips_del_conjunto)")
+    ap.add_argument("--modelo_campo", default=None, help="modelo de puntos del campo (por defecto el de main.py)")
     ap.add_argument("--reid", choices=list(MODELOS_REID), default=None,
                     help="rehacer huellas y equipos con este modelo (sin volver a pasar YOLO) y evaluar con "
                          "sus reglas del seguidor; los resultados van a un csv aparte")
     a = ap.parse_args()
 
+    if a.conjunto:
+        from src.evaluacion_soccernet import clips_del_conjunto
+        a.clips = clips_del_conjunto(a.conjunto)
     if not a.clips:
         # solo los clips de TEST: los de train sirven para reentrenar el modelo de puntos (#17)
         test = [s["name"] for s in json.load(open(ORIGEN / "sequences_info.json"))["test"]]
@@ -95,6 +101,8 @@ def main():
             carpeta = Path("outputs") / clip
             if not a.solo_evaluar:
                 args = ["--video", str(video).replace("\\", "/"), "--hasta", "equipos", "--silencio"]
+                if a.modelo_campo:
+                    args += ["--modelo_campo", a.modelo_campo]
                 if a.reid:
                     args += ["--reid", a.reid]
                     if (carpeta / "posiciones_todos.csv").exists() and modelo_de(carpeta) != a.reid:
@@ -121,6 +129,10 @@ def main():
         df = pd.DataFrame(filas)
         Path("outputs").mkdir(exist_ok=True)
         nombre = "outputs/soccernet_resultados.csv" if not a.saltar else f"outputs/soccernet_resultados_desde{a.saltar}.csv"
+        if a.conjunto:
+            nombre = f"outputs/soccernet_resultados_{a.conjunto}.csv"
+        if a.modelo_campo:
+            nombre = nombre.replace(".csv", f"_{Path(a.modelo_campo).stem}.csv")
         if a.reid:
             nombre = nombre.replace(".csv", f"_{a.reid}.csv")
         df.to_csv(nombre, index=False)

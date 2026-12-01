@@ -117,3 +117,19 @@ def test_variante_color_y_tau(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "RUTA_TAUS", str(ruta))
     assert R.tau_de("osnet_soccernet") == 0.558          # la variante sin color, que es la que se usa
     assert R.tau_de("dinov2") is None and R.tau_de("resnet18") == 0.80
+
+
+def test_conjuntos_separados_por_partido(tmp_path):
+    import json
+    from src.evaluacion_soccernet import clips_del_conjunto
+    partidos = {"SNGS-060": "1", "SNGS-021": "2", "SNGS-022": "3", "SNGS-116": "7", "SNGS-126": "7",
+                "SNGS-127": "8", "SNGS-190": "11"}
+    s = {"train": [{"name": "SNGS-060"}], "validation": [{"name": "SNGS-021"}, {"name": "SNGS-022"}],
+         "test": [{"name": c} for c in ("SNGS-116", "SNGS-126", "SNGS-127", "SNGS-190")]}
+    (tmp_path / "sequences_info.json").write_text(json.dumps(s))
+    for c, g in partidos.items():
+        (tmp_path / c).mkdir()
+        (tmp_path / c / "Labels-GameState.json").write_text(json.dumps({"info": {"game_id": g}, "annotations": []}))
+    assert clips_del_conjunto("decidir", tmp_path) == ["SNGS-021", "SNGS-022", "SNGS-116"]
+    assert clips_del_conjunto("test_independiente", tmp_path) == ["SNGS-127", "SNGS-190"]   # sin el partido 7
+    assert clips_del_conjunto("test_final", tmp_path) == ["SNGS-126", "SNGS-127", "SNGS-190"]

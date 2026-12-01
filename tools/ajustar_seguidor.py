@@ -36,16 +36,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--modelo", default="osnet_soccernet")
     ap.add_argument("--clips", nargs="+", default=[f"SNGS-{n}" for n in range(116, 126)])
+    ap.add_argument("--conjunto", choices=["decidir", "test_independiente", "test_final", "validation", "test"],
+                    help="clips de un conjunto separado por partido (ver src.evaluacion_soccernet.clips_del_conjunto)")
+    ap.add_argument("--etiqueta", default="", help="la misma subcarpeta de outputs/reid/ que en comparar_reid.py")
     ap.add_argument("--factores_tau", nargs="+", type=float, default=[0.9, 1.0, 1.15, 1.3])
     ap.add_argument("--huecos", nargs="+", default=["0.5", "2", "none"])
     a = ap.parse_args()
 
+    base_reid = Path("outputs/reid") / a.etiqueta if a.etiqueta else Path("outputs/reid")
+    if a.conjunto:
+        from src.evaluacion_soccernet import clips_del_conjunto
+        a.clips = clips_del_conjunto(a.conjunto)
     taus = json.loads(Path(RUTA_TAUS).read_text(encoding="utf-8"))
     tau0 = float(taus[variante(a.modelo)])
     print(f"Modelo {a.modelo} ({'con' if COLOR_EN_REID.get(a.modelo, True) else 'sin'} color) · tau calibrado {tau0}")
     clips = []
     for clip in a.clips:
-        c = Path("outputs/reid") / a.modelo / clip
+        c = base_reid / a.modelo / clip
         if not (c / "embeddings.npy").exists():
             print(f"  ⚠ falta {c}/embeddings.npy: ejecuta comparar_reid.py --seguimiento --modelos {a.modelo}")
             continue
@@ -79,11 +86,11 @@ def main():
         print(f"  tau {tau} · hueco {hueco} · confiar {confiar}: bien {filas[-1]['bien_pct']} %, "
               f"otro {filas[-1]['otro_pct']} % ({time.time() - t0:.0f} s)", flush=True)
     df = pd.DataFrame(filas)
-    df.to_csv(Path("outputs/reid") / f"ajuste_{a.modelo}.csv", index=False)
+    df.to_csv(base_reid / f"ajuste_{a.modelo}.csv", index=False)
     pd.set_option("display.width", 200)
     print("\nOrdenado por posición correcta (solo configuraciones con menos de un 5 % de otro jugador):")
     print(df[df.otro_pct < 5].sort_values("bien_pct", ascending=False).head(10).to_string(index=False))
-    print(f"\nTabla completa en outputs/reid/ajuste_{a.modelo}.csv")
+    print(f"\nTabla completa en {base_reid / f'ajuste_{a.modelo}.csv'}")
     return 0
 
 
