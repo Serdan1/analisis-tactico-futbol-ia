@@ -665,11 +665,10 @@ los mismos que en el test de E11: solo cambian las huellas, los equipos y las re
   tracker y frente a lo de antes (38,8 % frente a ~30 %), con un 4,9 % de otro jugador. Es la misma ganancia que en
   validación: no la elegimos a la carta.
 - ❌ **En el otro estadio (el de la pista de atletismo) sigue peor que el tracker solo** (36,6 % frente a 43,3 %),
-  aunque se equivoca menos de jugador (2,2 % frente a 5,3 %). Es el estadio donde la posición falla (~4,4 m, E11):
-  el seguidor solo mira a candidatos que han podido llegar corriendo desde su última posición, y con posiciones que
-  saltan varios metros descarta al propio jugador. La ventaja de OSNet sobre el tracker baja cuanto peor es la
-  posición (correlación −0,48 entre el error de posición del clip y esa ventaja). Es una explicación probable, no
-  comprobada: comprobarla ajustando con estos clips sería usar el test para decidir.
+  aunque se equivoca menos de jugador (2,2 % frente a 5,3 %). Es también el estadio donde la posición falla (~4,4 m,
+  E11), y la ventaja de OSNet sobre el tracker baja cuanto peor es la posición (correlación −0,48). La primera
+  hipótesis fue que el seguidor descartaba al propio jugador porque su posición saltaba. **E18 la descartó**: con la
+  posición a la mitad de error, la diferencia con el tracker sigue igual. La causa sigue abierta.
 - ✅ **En total, OSNet es la mejor opción** (38,0 % bien, 3,9 % de otro frente a 35,3 % y 6,0 % de antes), y los
   equipos no se resienten.
 - ⚠️ La mejora global es más modesta que en validación porque un tercio de los clips es de ese estadio. **Arreglar la
@@ -788,9 +787,28 @@ mAP no basta para decidir: se decide con el error en metros).
 **🔀 Decisión: el modelo con más estadios pasa a ser el de por defecto** (`MODELO_CAMPO` en `src/posiciones.py` usa
 `puntos_congelado_v2.pt` si existe, si no el anterior, si no el de Roboflow).
 
-⏳ **Falta medir el sistema entero con él** (equipos, sentido de ataque y seguimiento):
-`python tools/recalcular_con_modelo.py --modelo models/puntos_congelado_v2.pt --clips ...` sobre los 39 clips de
-test. Según E15, una posición mejor también debería ayudar a seguir al jugador en ese estadio.
+**Sistema entero con el modelo nuevo** (`python tools/recalcular_con_modelo.py --modelo
+models/puntos_congelado_v2.pt --clips ...`, 39 clips de test, huellas de OSNet fútbol; media de clips):
+
+| Test final | Estadios parecidos (25) | Otro estadio (14) | Los 39 |
+|---|---|---|---|
+| Error mediano de posición (mediana de clips): antes → ahora | 1,36 → **0,89 m** | 4,44 → **2,21 m** | 2,03 → **1,21 m** |
+| Seguimiento, bien: antes → ahora | 38,8 → 39,7 % | 36,6 → 40,4 % | 38,0 → **40,0 %** |
+| Seguimiento, de otro jugador | 5,0 % | 2,4 % | **4,1 %** |
+| Solo el tracker, bien: antes → ahora | 30,2 → 30,5 % | 43,3 → 46,7 % | 34,9 → 36,3 % |
+| Equipos | 98,9 % | 99,4 % | 99,1 % |
+| Sentido de ataque | 20 de 25 | 7 de 14 | 27 de 39 |
+
+**Lo que enseña:**
+- ✅ La posición mejora en todo el test (mediana de 2,03 a 1,21 m) y el seguimiento sube a **40,0 % bien con un
+  4,1 % de otro jugador** (precisión del 90 %).
+- ❌ **La explicación de E15 no se confirma.** Allí pensábamos que en el estadio con pista de atletismo la
+  re-identificación iba peor que el tracker solo porque la posición saltaba. Con la posición a la mitad de error, la
+  re-identificación mejora (+3,8 puntos), pero el tracker solo también (+3,5), y la distancia entre los dos sigue igual
+  (40,4 % frente a 46,7 %). La causa tiene que ser otra: puede que OSNet funcione peor con la imagen de ese estadio
+  (cámara más baja, otra luz) o que su tau no sirva allí. **No se ajusta nada con estos clips**, porque son del test.
+- ⚠️ El sentido de ataque no mejora (27 de 39): falla cuando el portero apenas sale y hay que decidir por el centro
+  de cada equipo, y eso no depende tanto de la posición.
 
 ---
 
@@ -858,7 +876,7 @@ Cada vez que se mira el test se pierde un poco de su independencia. La regla es 
 | 1 | Sistema con el modelo de puntos de E9 y la ResNet (E11) | No: configuración fijada en validación |
 | 2 | Seguidor con OSNet fútbol (E15) | No: elegido con el ajuste en validación |
 | 3 | Error de posición con el modelo de más estadios (E18) | No: la decisión se tomó con los 10 clips de validación |
-| 4 | ⏳ Sistema entero con el modelo de más estadios | — |
+| 4 | Sistema entero con el modelo de más estadios (E18) | No: el modelo se eligió con la validación. Sirvió para descartar una hipótesis (E15), no para ajustar |
 
 Como el test se ha mirado varias veces, **la medición definitiva se hará una sola vez al final**, con todo congelado
 (modelo de puntos, re-ID, seguidor, dorsales) y apuntado aquí antes de ejecutarla.
@@ -920,6 +938,7 @@ saldrían falsamente estrechos. ⏳ *Pendiente de `tools/comprobar_metodologia.p
 |---|---|---|---|
 | Seguir a un jugador todo el tiempo | Test final: 38,0 % bien con OSNet (35,3 % antes); 38,8 % en estadios parecidos | El tracker lo pierde; la huella no separaba compañeros; en estadios nuevos, la posición falla | E15 (OSNet), E16 (dorsales), E18 |
 | Generalizar a todos los estadios | 2,2 m en el estadio con pista de atletismo (antes 4,4 m; el resto 0,9 m) | El modelo de puntos aún vio pocos estadios así | Más datos de otras ligas; usar también las líneas del campo |
+| Re-identificación en ese estadio | 40,4 % frente a 46,7 % del tracker solo | Causa abierta: no es la posición (E18); quizá la imagen o el tau | Dorsales (E16); estudiarlo sin usar el test |
 | Métrica oficial completa | GS-HOTA 11,1 (base 22,3) | No leemos dorsales | E16 |
 | Sentido de ataque sin portero | 28 de 39 | Por el centro del equipo es poco fiable | Se puede forzar a mano |
 | Detectar a todos | 72-88 % de las personas | El detector de jugadores no se ha reentrenado | Trabajo futuro |
