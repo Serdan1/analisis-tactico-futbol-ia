@@ -36,9 +36,10 @@
    - [E16 · Leer dorsales](#e16--leer-dorsales)
    - [E17 · Vídeos largos de televisión](#e17--vídeos-largos-de-televisión)
    - [E18 · Más estadios para el modelo de puntos](#e18--más-estadios-para-el-modelo-de-puntos)
-4. [Registro de decisiones](#4-registro-de-decisiones)
-5. [Lo que no hemos logrado (todavía)](#5-lo-que-no-hemos-logrado-todavía)
-6. [Cómo reproducir cada evidencia](#6-cómo-reproducir-cada-evidencia)
+4. [Metodología: cómo evitamos engañarnos](#4-metodología-cómo-evitamos-engañarnos)
+5. [Registro de decisiones](#5-registro-de-decisiones)
+6. [Lo que no hemos logrado (todavía)](#6-lo-que-no-hemos-logrado-todavía)
+7. [Cómo reproducir cada evidencia](#7-cómo-reproducir-cada-evidencia)
 
 ---
 
@@ -67,6 +68,29 @@ partes son dos ficheros: `posiciones.csv` (de Dani a Alex) y `metricas.json` (de
 
 *Lo que hace la parte de Dani, en un fotograma del clip de desarrollo: de la imagen de la cámara (izquierda) a la
 posición de cada jugador en el campo en metros (derecha).*
+
+**Por qué el error en metros importa tanto.** El informe final se construye sobre la posición en metros. Si la
+posición está mal, todo lo que viene después está mal, aunque cada pieza funcione:
+
+```mermaid
+flowchart LR
+    M["Posición en metros<br/>(homografía)"] --> A["Distancia recorrida<br/>y velocidades"]
+    M --> B["Mapa de calor,<br/>zonas, carril"]
+    M --> C["Entradas en el área<br/>(16,5 m) y último tercio"]
+    M --> D["Sentido de ataque<br/>(dónde está el portero)"]
+    M --> E["Seguir al jugador:<br/>solo se aceptan candidatos<br/>a los que ha podido llegar<br/>corriendo (≤ 10 m/s)"]
+    A --> I["Informe"]
+    B --> I
+    C --> I
+    D --> C
+    E --> A
+    E --> B
+```
+
+Con 8 m de error, un jugador "entra en el área" sin pisarla, el mapa de calor se desplaza media zona y la
+velocidad salta de un fotograma a otro. Y, como se vio en E15, si la posición salta varios metros el seguidor
+descarta al propio jugador porque "no ha podido llegar corriendo hasta ahí": **un error en metros también hace
+perder al jugador**.
 
 ## 2. El camino seguido
 
@@ -770,7 +794,98 @@ test. Según E15, una posición mejor también debería ayudar a seguir al jugad
 
 ---
 
-## 4. Registro de decisiones
+## 4. Metodología: cómo evitamos engañarnos
+
+Un modelo puede parecer bueno sin serlo de tres maneras. Cada una se vigila de forma distinta.
+
+```mermaid
+flowchart TB
+    R["¿Las cifras son de fiar?"] --> A["1 · Sobreajuste del MODELO<br/>memoriza las imágenes<br/>de entrenamiento"]
+    R --> B["2 · Sobreajuste a la VALIDACIÓN<br/>tantas decisiones mirando los<br/>mismos clips que acaban<br/>ajustadas a ellos"]
+    R --> C["3 · FUGA DE DATOS<br/>lo evaluado se parece demasiado<br/>a lo entrenado (mismo partido,<br/>mismo estadio)"]
+    A --> A1["Curvas de pérdida:<br/>entrenamiento vs validación"]
+    A --> A2["Error en metros en clips<br/>que el modelo no ha visto"]
+    B --> B1["Test final aparte,<br/>sin decidir nada con él"]
+    B --> B2["Criterio fijado antes<br/>de ver resultados"]
+    C --> C1["Separar por PARTIDO,<br/>no por clip"]
+    C --> C2["Intervalos de confianza<br/>remuestreando partidos"]
+```
+
+### 4.1 Los papeles de cada dato
+
+| Datos | Para qué | Nunca para |
+|---|---|---|
+| Split **train** de SoccerNet (57 clips) | Entrenar el modelo de puntos (E9) | Evaluar |
+| Split **validation** de SoccerNet (58 clips) | Entrenar el modelo de puntos con más estadios (E18) | Evaluar (desde E18) |
+| Clips internos de validación de YOLO (los últimos de los anteriores) | Curvas de pérdida y elegir la mejor época | Decidir entre modelos |
+| **Nuestra validación**: SNGS-116 a 125 (del split test) | **Decidir**: modelo, inliers, seguidor, tau, OSNet | Dar la cifra final |
+| **Nuestro test final**: los otros 39 clips del split test | **Medir** la configuración ya elegida | Elegir nada |
+
+### 4.2 Sobreajuste del modelo (el riesgo que preguntaba Dani)
+
+![Curvas de entrenamiento](figuras/curvas_entrenamiento.png)
+
+- **Backbone congelado (el que usamos):** la pérdida de validación baja durante casi todo el entrenamiento y queda
+  cerca de la de entrenamiento al final (0,69 frente a 0,57). Hacia la época 25 se cruzan: está en el límite, no
+  más allá. Con 30 épocas no hay sobreajuste importante, y más épocas probablemente no ayudarían.
+- **Fine-tuning completo (descartado en E9):** desde la época 12 el hueco crece (al final 0,86 frente a 1,47): el
+  modelo mejora en sus imágenes más que en las que no ha visto. **Es sobreajuste**, y por eso medía peor en metros
+  (1,26 frente a 1,14 m). La decisión D10 queda respaldada por las curvas, no solo por el resultado.
+- **La prueba que importa es otra:** el error en metros en clips que el modelo no ha visto nunca. En el test final el
+  modelo congelado con más estadios da 0,90 m en estadios parecidos y 2,22 m en uno distinto. Si memorizara, fallaría
+  en todos los clips nuevos; falla más **en un tipo de estadio que apenas ha visto**. Eso es falta de variedad en los
+  datos (cambio de dominio), no memorización.
+
+### 4.3 Sobreajuste a nuestra validación
+
+Con los mismos 10 clips (SNGS-116 a 125) hemos tomado muchas decisiones: modelo de puntos, inliers mínimos, seguidor
+prudente, modelo de re-ID, color sí o no, tau y reglas del seguidor (24 combinaciones). Cuantas más decisiones,
+más se ajusta todo a esos 10 clips y **más optimistas son sus cifras**. Por eso:
+
+- las cifras de validación **solo sirven para decidir**; las que van a la memoria son las del test final;
+- en el ajuste del seguidor, el criterio ("más tiempo bien con menos de un 5 % de otro jugador") se fijó **antes** de
+  ver los resultados;
+- se ve el efecto: con OSNet en modo normal, 42,4 % bien en validación frente a 38,0 % en el test final (las dos,
+  media por clip).
+
+### 4.4 Registro de miradas al test final
+
+Cada vez que se mira el test se pierde un poco de su independencia. La regla es **no elegir nada con él** y
+**apuntar cada vez que se mira**:
+
+| # | Qué se midió | ¿Se decidió algo con el test? |
+|---|---|---|
+| 1 | Sistema con el modelo de puntos de E9 y la ResNet (E11) | No: configuración fijada en validación |
+| 2 | Seguidor con OSNet fútbol (E15) | No: elegido con el ajuste en validación |
+| 3 | Error de posición con el modelo de más estadios (E18) | No: la decisión se tomó con los 10 clips de validación |
+| 4 | ⏳ Sistema entero con el modelo de más estadios | — |
+
+Como el test se ha mirado varias veces, **la medición definitiva se hará una sola vez al final**, con todo congelado
+(modelo de puntos, re-ID, seguidor, dorsales) y apuntado aquí antes de ejecutarla.
+
+### 4.5 Fuga de datos: separar por partido
+
+Cada clip es un trozo de 30 s de un partido. Dos clips del mismo partido comparten estadio, cámara, equipaciones y
+jugadores. Si uno se usa para entrenar o decidir y otro para evaluar, la evaluación es más fácil de lo que parece.
+
+- ⏳ **Comprobación pendiente** (`python tools/comprobar_metodologia.py`):
+  - ¿algún partido de entrenamiento está también en la evaluación?
+  - ¿nuestros 10 clips de validación comparten partido con los 39 del test final?
+  - ¿los clips de validación interna de YOLO comparten partido con sus clips de entrenamiento?
+- Los clips SNGS-187 a 200 parecen ser de un solo estadio, así que el "otro estadio" del test pesa como **un** caso,
+  no como 14 independientes.
+- **OSNet fútbol** se entrenó con recortes de SoccerNet y no sabemos de qué partidos. Si coinciden con los nuestros,
+  su ventaja sería en parte memoria. Por eso se da también el resultado de **OSNet deportes** (sin SoccerNet).
+
+### 4.6 Cuánto nos podemos fiar de cada cifra
+
+Con pocos partidos, la cifra media puede moverse mucho por azar. Los intervalos de confianza del 95 % se calculan
+**remuestreando partidos enteros** (bootstrap por grupos), no clips: si se remuestrearan clips, los intervalos
+saldrían falsamente estrechos. ⏳ *Pendiente de `tools/comprobar_metodologia.py`.*
+
+---
+
+## 5. Registro de decisiones
 
 | # | Decisión | Alternativa descartada | Por qué | Evidencia |
 |---|---|---|---|---|
@@ -799,7 +914,7 @@ test. Según E15, una posición mejor también debería ayudar a seguir al jugad
 | D21 | Reentrenar con train + validation, nunca con test | Reentrenar con el test | El test tiene que seguir sin verse | E18 |
 | D21b | El modelo con más estadios pasa a ser el de por defecto | Mantener el de E9 | Validación: 1,18 → 0,80 m (9 de 10 clips); test, otro estadio: 4,44 → 2,22 m | `mas_estadios.png` |
 
-## 5. Lo que no hemos logrado (todavía)
+## 6. Lo que no hemos logrado (todavía)
 
 | Qué | Cifra | Por qué | Qué lo ataca |
 |---|---|---|---|
@@ -811,7 +926,7 @@ test. Según E15, una posición mejor también debería ayudar a seguir al jugad
 | Tiempo real | ~4,5 min por 30 s | Modelos grandes en una GPU de portátil | Trabajo futuro |
 | Medida del campo automática | Hay que darla con `--campo` | — | Trabajo futuro |
 
-## 6. Cómo reproducir cada evidencia
+## 7. Cómo reproducir cada evidencia
 
 | Evidencia | Comando | Resultado en |
 |---|---|---|
@@ -826,5 +941,7 @@ test. Según E15, una posición mejor también debería ayudar a seguir al jugad
 | Dorsales | `recortes_dorsales.py` · `entrenar_dorsales.py` · `evaluar_dorsales.py` | `data/dorsales/`, `models/dorsales.pt` |
 | Ajustar el seguidor | `python tools/ajustar_seguidor.py` | `outputs/reid/ajuste_osnet_soccernet.csv` |
 | Test final con OSNet | `python tools/evaluar_soccernet.py --saltar 10 --reid osnet_soccernet` | `outputs/soccernet_resultados_desde10_osnet_soccernet.csv` |
+| Partidos de cada conjunto e intervalos de confianza | `python tools/comprobar_metodologia.py` | `outputs/metodologia_*.csv` |
+| Curvas de entrenamiento | `runs/puntos/<modelo>/results.csv` (copiadas en `docs/datos/`) | `figuras/curvas_entrenamiento.png` |
 | Pruebas automáticas | `python -m pytest -q tests` | 45 pruebas |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |

@@ -234,6 +234,25 @@ def mas_estadios():
     guardar(fig, "mas_estadios.png")
 
 
+def curvas_entrenamiento():
+    """runs/puntos/<modelo>/results.csv de Ultralytics, copiados en docs/datos/."""
+    import pandas as pd
+    fig, axs = plt.subplots(1, 2, figsize=(9, 3.4), sharey=True)
+    for ax, (nombre, titulo) in zip(axs, [("congelado_v2", "Backbone congelado, train + validation"),
+                                          ("completo", "Fine-tuning completo, train (E9)")]):
+        d = pd.read_csv(Path("docs/datos") / f"entrenamiento_puntos_{nombre}.csv")
+        ax.plot(d.epoch, d["train/pose_loss"], color=AZUL, lw=2, label="pérdida en entrenamiento")
+        ax.plot(d.epoch, d["val/pose_loss"], color=NARANJA, lw=2, label="pérdida en validación (clips aparte)")
+        ax.set_title(titulo, fontsize=10)
+        ax.set_xlabel("época")
+        ax.yaxis.grid(True)
+    axs[0].set_ylabel("pérdida de los puntos (pose)")
+    axs[0].legend(frameon=False, fontsize=8)
+    fig.suptitle("Congelado: entrenamiento y validación van juntos · Completo: el hueco crece (sobreajuste)", fontsize=11,
+                 fontweight="bold", color=TEXTO)
+    guardar(fig, "curvas_entrenamiento.png")
+
+
 def medidas_campo():
     """tests/test_medidas_campo.py y simulación de la bitácora: plantilla de 105 x 68 sobre otro campo."""
     campos = ["103 x 67", "101 x 68\n(como Anfield)", "100 x 64", "110 x 75"]
@@ -275,5 +294,5 @@ def suavizado():
 
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, medidas_campo, suavizado):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, medidas_campo, suavizado):
         f()
