@@ -849,6 +849,9 @@ flowchart TB
 - **Fine-tuning completo (descartado en E9):** desde la época 12 el hueco crece (al final 0,86 frente a 1,47): el
   modelo mejora en sus imágenes más que en las que no ha visto. **Es sobreajuste**, y por eso medía peor en metros
   (1,26 frente a 1,14 m). La decisión D10 queda respaldada por las curvas, no solo por el resultado.
+- ⚠️ **Límite de estas curvas:** los clips con que YOLO mide la "validación" son de un partido (el 5) que también
+  tiene clips en su entrenamiento (`comprobar_metodologia.py`). Así que estas curvas no detectarían que el modelo se
+  aprende un partido; solo que no memoriza imágenes sueltas.
 - **La prueba que importa es otra:** el error en metros en clips que el modelo no ha visto nunca. En el test final el
   modelo congelado con más estadios da 0,90 m en estadios parecidos y 2,22 m en uno distinto. Si memorizara, fallaría
   en todos los clips nuevos; falla más **en un tipo de estadio que apenas ha visto**. Eso es falta de variedad en los
@@ -913,6 +916,25 @@ Con pocos partidos, la media puede cambiar mucho según cuáles entren. Los clip
 así que los intervalos de confianza hay que calcularlos **remuestreando partidos**, no clips. Con 2 o 3 partidos
 ese intervalo no significa nada, así que se dan **los resultados de cada partido por separado**
 (`outputs/metodologia_intervalos.csv`). Si los partidos dicen lo mismo, la conclusión es más sólida; si no, se dice.
+
+**Resultados por partido del test final** (`outputs/metodologia_intervalos.csv`; el partido 7 es el mismo con que
+decidimos, los partidos 8 y 11 son independientes):
+
+| Medida | Partido 8 (19 clips) | Partido 11 (14 clips, pista de atletismo) | Partido 7 (6 clips, **contaminado**) |
+|---|---|---|---|
+| Posición, modelo de E9 → modelo de E18 | 1,47 → **0,96 m** | 4,45 → **2,21 m** | 1,43 → 0,80 m |
+| Seguimiento bien: solo el tracker | 27,8 % | 43,3 % | 37,9 % |
+| Seguimiento bien: ResNet + color, prudente | 26,9 % | 45,2 % | 39,2 % |
+| Seguimiento bien: **OSNet fútbol, ajustado** | **34,5 %** | 36,6 % | **52,4 %** |
+| Seguimiento de otro jugador: ResNet → OSNet | 4,0 → 3,3 % | 8,2 → 2,2 % | 7,0 → 9,9 % |
+
+**Lo que se aprende al separar por partido:**
+- ✅ **El modelo de puntos mejora en los tres partidos** (también en los dos independientes). Esa conclusión es sólida.
+- ⚠️ **La ventaja de OSNet en el seguimiento depende del partido**: +7 puntos frente al tracker en el partido 8,
+  −7 en el 11 y **+14,5 en el 7, el partido con el que se ajustó**. La media de los 39 clips (38,0 % frente a 34,9 %)
+  estaba inflada por ese partido. Es exactamente el sobreajuste a la validación de la sección 4.3, visto con datos.
+- ✅ Lo que sí se mantiene en los dos partidos independientes: **OSNet da menos veces la posición de otro jugador**
+  que la ResNet (3,3 % frente a 4,0 % y 2,2 % frente a 8,2 %).
 
 ### 4.7 Protocolo corregido
 
