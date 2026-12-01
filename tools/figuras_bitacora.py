@@ -253,6 +253,28 @@ def curvas_entrenamiento():
     guardar(fig, "curvas_entrenamiento.png")
 
 
+def color_equipos():
+    """tools/comparar_color_equipos.py, 68 clips de decidir: acierto medio de equipos por partido."""
+    partidos = ["Partido 2", "Partido 3\n(sol y sombra)", "Partido 5", "Partido 7"]
+    modos = [("Con brillo (original)", [99.2, 86.2, 99.3, 99.7], GRIS),
+             ("Solo tono y saturación (elegido)", [99.2, 92.5, 99.2, 99.6], NARANJA),
+             ("Luz corregida con el césped", [88.6, 98.4, 81.7, 99.6], AZUL)]
+    x = np.arange(4); w = 0.26
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    for k, (nombre, v, c) in enumerate(modos):
+        xs = x + (k - 1) * w
+        ax.bar(xs, v, w * 0.92, color=c, label=nombre)
+        for xi, y in zip(xs, v):
+            ax.text(xi, y + 0.6, coma(y, 1), ha="center", fontsize=7.5, color=TEXTO)
+    ax.set_xticks(x, partidos)
+    ax.set_ylim(70, 103)
+    ax.set_ylabel("equipos bien (%, media de clips)")
+    ax.set_title("Separar equipos según cómo se mide el color · 4 partidos de decidir")
+    ax.legend(frameon=False, ncols=3, loc="upper center", bbox_to_anchor=(0.5, -0.18), fontsize=8.5)
+    ax.yaxis.grid(True)
+    guardar(fig, "color_equipos.png")
+
+
 def medidas_campo():
     """tests/test_medidas_campo.py y simulación de la bitácora: plantilla de 105 x 68 sobre otro campo."""
     campos = ["103 x 67", "101 x 68\n(como Anfield)", "100 x 64", "110 x 75"]
@@ -294,5 +316,5 @@ def suavizado():
 
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, medidas_campo, suavizado):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, color_equipos, medidas_campo, suavizado):
         f()

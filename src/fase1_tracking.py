@@ -87,8 +87,10 @@ def recortar(frame_bgr: np.ndarray, x1, y1, x2, y2, margen: float = 0.0) -> np.n
 #   hs       solo tono y saturación (16 x 8). Inmune al brillo, pero no distingue negro de blanco.
 #   vonkries corrige la luz del recorte con el color del césped junto a los pies (como si todo estuviera
 #            bajo la misma luz) y después HSV 8 x 4 x 4. Mantiene el brillo y quita el efecto sol/sombra.
-# Se elige con tools/comparar_color_equipos.py en los partidos de decidir.
-COLOR_MODO = "hsv"
+# Elegido con tools/comparar_color_equipos.py en los 4 partidos de decidir, criterio fijado antes (mejor
+# acierto en el PEOR partido): hs 92,5 % frente a hsv 86,2 % y vonkries 81,7 % (bitácora E19, D24).
+# Límite conocido de hs: no distinguiría un equipo de negro de uno de blanco (no pasa en esos partidos).
+COLOR_MODO = "hs"
 COLOR_MODOS = ("hsv", "hs", "vonkries")
 CESPED_REF = np.array([60, 140, 60], np.float32)      # BGR de un césped "medio" de referencia
 

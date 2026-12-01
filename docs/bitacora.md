@@ -580,6 +580,25 @@ flowchart LR
 **🔀 Decisión: cada modelo en su mejor variante** (`COLOR_EN_REID`): OSNet de deportes y de fútbol sin color, los
 demás con color. Para separar equipos se sigue usando el color, que ahí es justo lo que importa.
 
+**Prueba 1 repetida con 4 partidos** (conjunto de decidir, sección 4.7; `comparar_reid.py --conjunto decidir`):
+
+| Variante | Partido 7 solo | **4 partidos de decidir** |
+|---|---|---|
+| OSNet fútbol | 87,5 % | **76,9 %** |
+| OSNet deportes | 75,5 % | **72,0 %** |
+| OSNet fútbol + color | 84,0 % | 72,1 % |
+| OSNet peatones + color | 53,7 % | 45,8 % |
+| DINOv2 + color | 51,7 % | 46,9 % |
+| ResNet-18 + color (lo de antes) | 48,9 % | 44,1 % |
+| Azar | 11,7 % | 10,8 % |
+
+- ✅ **El orden se mantiene**: las OSNet de deportes casi duplican a la ResNet, y DINOv2 y OSNet de peatones no
+  sirven. A las OSNet de deportes el color les sigue estorbando.
+- ⚠️ **Todas las cifras bajan** al pasar de 1 a 4 partidos (OSNet fútbol 87,5 → 76,9 %): el partido 7 era más
+  fácil o nos habíamos ajustado a él. Las cifras de 4 partidos son las que valen.
+- ⚠️ **La ventaja de OSNet fútbol sobre OSNet deportes baja de 12 a 5 puntos.** Como no sabemos con qué partidos se
+  entrenó OSNet fútbol, lo sólido es "una OSNet de deportes", y entre las dos la diferencia es pequeña.
+
 **Prueba 2 (seguidor entero).** Con nuestras propias cajas y tracks, y el tau de cada variante sacado de la
 prueba 1 (`python tools/comparar_reid.py --seguimiento`):
 
@@ -849,10 +868,31 @@ sombra (el original no), y solo `vonkries` separa una camiseta negra de una blan
 **Primera evidencia (un solo clip, SNGS-058, separación de equipos entera):** `hsv` 52 %, `hs` 99,9 %,
 `vonkries` 99,2 %.
 
-**🔀 Decisión pendiente, con criterio fijado antes:** `tools/comparar_color_equipos.py` repite la separación de
-equipos con cada modo en los 68 clips de decidir. Se elige el modo con **mejor acierto en el peor partido** (que no
-falle en ninguno); a igualdad, la mejor media. Si `hs` y `vonkries` empatan, se prefiere `vonkries`, que no tiene el
-problema del negro y el blanco. ⏳ *Pendiente de ejecutar.*
+**Comparación en los 4 partidos de decidir** (`tools/comparar_color_equipos.py`, 68 clips, separación de equipos
+entera; criterio fijado antes: **mejor acierto en el peor partido**, a igualdad la mejor media):
+
+![Separar equipos según cómo se mide el color](figuras/color_equipos.png)
+
+| Partido | `hsv` (original) | **`hs`** | `vonkries` |
+|---|---|---|---|
+| 2 | 99,2 % (peor clip 94,0) | 99,2 % (93,8) | 88,6 % (52,6) |
+| 3 (sol y sombra) | 86,2 % (51,4) | **92,5 %** (61,2) | 98,4 % (87,5) |
+| 5 | 99,3 % (96,3) | 99,2 % (95,3) | 81,7 % (50,2) |
+| 7 | 99,7 % (99,5) | 99,6 % (98,9) | 99,6 % (99,5) |
+| **Peor partido / media** | 86,2 / 96,1 | **92,5 / 97,6** | 81,7 / 92,1 |
+
+**Lo que enseña:**
+- ✅ **`hs` mejora el partido con sol y sombra sin estropear los demás.** Gana con el criterio fijado.
+- ❌ **`vonkries`, el que preferíamos en teoría, es el peor.** Arregla del todo el partido 3, pero rompe el 2 y el 5,
+  con clips al 50 % (azar). Hipótesis no comprobada: cuando el color estimado del césped está mal (líneas, sombra
+  del propio jugador, publicidad), la corrección deforma el color de la camiseta. **Fijar el criterio antes evitó
+  elegirlo por intuición.**
+- ⚠️ En el partido 3 sigue habiendo un clip al 61 %: el problema de la luz no está resuelto del todo.
+- ⚠️ Límite conocido de `hs`: no distinguiría un equipo de negro de uno de blanco. No pasa en estos partidos, pero
+  podría pasar en otros.
+
+**🔀 Decisión (D24): `COLOR_MODO = "hs"`.** Afecta a la separación de equipos y a las huellas que llevan color
+(ResNet). No afecta a la re-identificación con OSNet, que no usa el color (E15).
 
 **Nota sobre el partido 7 en esa tabla.** Sus 10 clips ya estaban procesados desde el principio con el modelo de
 puntos de Roboflow, y `main.py` reutilizó esas posiciones (por eso salen 7,6 m de error). Las herramientas de
@@ -1068,7 +1108,7 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | D21 | Reentrenar con train + validation, nunca con test | Reentrenar con el test | El test tiene que seguir sin verse | E18 |
 | D21b | El modelo con más estadios pasa a ser el de por defecto | Mantener el de E9 | Validación: 1,18 → 0,80 m (9 de 10 clips); test, otro estadio: 4,44 → 2,22 m | `mas_estadios.png` |
 | D22 | Separar por partido: decidir con 4 partidos (validation + partido 7) y medir una vez con los partidos 8 y 11 | Seguir con la división por clips | La validación era 1 solo partido y 6 clips del test eran de ese partido | Sección 4.5 |
-| D24 | Medir el color del torso sin que la luz lo domine (modo elegido en decidir con el criterio del peor partido) | Histograma HSV con brillo | Partido 3: K-Means separaba sol y sombra (52 %); con la luz corregida, 99 % | E19 |
+| D24 | Color del torso solo con tono y saturación (`hs`) | HSV con brillo; corrección de luz con el césped | Peor partido de decidir: 92,5 % frente a 86,2 % y 81,7 %; la corrección de luz rompía dos partidos | E19, `color_equipos.png` |
 | D23 | Aparcar los dorsales; priorizar tracker (#16) y asociación global de trozos con reglas | Entrenar y evaluar ya el lector | Beneficio dudoso (dorsal poco visible, trozos cortos) y poco tiempo; el código queda listo con un criterio de aceptación fijado | E16 |
 
 ## 6. Lo que no hemos logrado (todavía)
