@@ -33,8 +33,13 @@ MODELO_CAMPO_ROBOFLOW = "models/football-pitch-detection.pt"
 # Modelo de puntos reentrenado con SoccerNet (backbone congelado, #17): error
 # mediano de los jugadores 1,14 m frente a 7,80 m del de Roboflow en 10 clips
 # de SoccerNet. Si no está (no se sube a GitHub), se usa el de Roboflow.
+# Del mejor al peor; se usa el primero que exista (ver docs/bitacora.md, E9 y E18):
+# v2 = backbone congelado con train + validation de SoccerNet (más estadios): 0,80 m en validación;
+# v1 = backbone congelado solo con train: 1,18 m; Roboflow: 8,0 m.
+MODELO_CAMPO_REENTRENADO_V2 = "models/puntos_congelado_v2.pt"
 MODELO_CAMPO_REENTRENADO = "models/puntos_congelado.pt"
-MODELO_CAMPO = MODELO_CAMPO_REENTRENADO if Path(MODELO_CAMPO_REENTRENADO).exists() else MODELO_CAMPO_ROBOFLOW
+MODELO_CAMPO = next((m for m in (MODELO_CAMPO_REENTRENADO_V2, MODELO_CAMPO_REENTRENADO) if Path(m).exists()),
+                    MODELO_CAMPO_ROBOFLOW)
 CLASES = {0: "balon", 1: "portero", 2: "jugador", 3: "arbitro"}
 
 

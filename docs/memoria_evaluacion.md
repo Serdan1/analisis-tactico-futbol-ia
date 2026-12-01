@@ -91,6 +91,11 @@ Configuración final congelada (modelo de puntos con backbone congelado, seguido
   seguidor acierta el 38,0 % del tiempo con un 3,9 % de otro jugador; en estadios parecidos, +9 puntos frente al tracker
   solo. En el estadio nuevo sigue por debajo del tracker: ahí falla la posición.
 
+**Modelo de puntos con más estadios (diciembre).** Reentrenado con los splits train + validation de SoccerNet
+(nunca con el test), el error mediano baja a 0,80 m en validación, 0,90 m en los estadios parecidos del test y
+**2,22 m en el estadio que fallaba** (antes 4,44 m; mejora en 13 de 14 clips). Es una segunda mirada al test: la
+decisión se tomó con la validación. Ver [`bitacora.md`](bitacora.md), E18.
+
 ### 2.5 Métrica oficial GS-HOTA
 
 GS-HOTA es la métrica oficial de SoccerNet GSR. Para cada persona real exige una predicción a menos de 5 m en el

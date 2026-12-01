@@ -101,7 +101,9 @@ El test final mostró 4,4 m de error en un estadio que el modelo no había visto
 
 | Modelo de puntos | Error mediano 116-125 | Error SNGS-187 a 200 |
 |---|---|---|
-| congelado (train, 50 clips) | 1,14 m | 4,44 m |
-| congelado_v2 (train + valid) | *[pendiente]* | *[pendiente]* |
+| congelado (train, 50 clips) | 1,18 m | 4,44 m |
+| **congelado_v2 (train + valid)** | **0,80 m** | **2,22 m** |
+
+(Mediana de los errores medianos por clip, `evaluar_homografia.py --min_inliers 4`. Detalle en la etapa E18 de la bitácora.)
 
 Si se usa el test (126-200) para comparar v1 y v2, se dirá en la memoria que es una segunda mirada al test.

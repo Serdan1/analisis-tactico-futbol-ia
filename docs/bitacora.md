@@ -85,13 +85,14 @@ flowchart TB
     K --> L["E15 · OSNet (profesor) ✅ 49 % → 87,5 %<br/>test final: 38,0 % bien, 3,9 % otro<br/>(antes 35,3 % / 6,0 %)"]
     K --> M["E16 · Dorsales ⏳"]
     K --> N["E17 · Vídeos largos ⏳"]
-    K --> O["E18 · Más estadios ⏳"]
+    K --> O["E18 · Más estadios ✅<br/>0,80 m validación<br/>2,22 m otro estadio"]
 ```
 
 ![Evolución del error de posición](figuras/camino_error.png)
 
-*El error de posición en cada momento del proyecto. La subida final es el test en un estadio que el modelo no había
-visto (E11): está explicada y es la siguiente mejora (E18).*
+*Error de posición de los jugadores con cada modelo de puntos del campo, en los mismos 49 clips. El reentrenamiento
+(E9) lo baja de 8-11 m a ~1-1,5 m, pero en un estadio no visto se quedaba en 4,4 m; entrenar con más estadios (E18)
+lo baja a 2,2 m allí y a 0,8-0,9 m en el resto.*
 
 ---
 
@@ -717,14 +718,55 @@ detectan. ⏳ Falta probarlo con un vídeo largo real.
 
 ### E18 · Más estadios para el modelo de puntos
 
-**Por qué.** E11: en un estadio no visto el error se triplica. No habíamos usado el split *validation* de SoccerNet
-(58 clips más de otros partidos).
+**Por qué.** E11: en un estadio no visto (pista de atletismo, cámara más baja) el error se triplicaba (4,4 m), y en
+E15 se vio que eso también hunde el seguimiento. El modelo de puntos solo había visto 50 clips. No habíamos usado el
+split *validation* de SoccerNet: 58 clips más, de otros partidos.
 
-**Qué hicimos.** `etiquetas_puntos_soccernet.py --split train valid` y `entrenar_puntos.py --nombre congelado_v2`
-(el modelo actual no se toca). Nunca se entrena con el split test.
+**Qué hicimos.**
+- `tools/descargar_soccernet.py --split valid` (~11 GB).
+- `tools/etiquetas_puntos_soccernet.py --split train valid`: las mismas etiquetas automáticas de E9, ahora con
+  115 clips. Empieza de cero para que ningún clip acabe a la vez en entrenamiento y validación.
+- `tools/entrenar_puntos.py --congelar --nombre congelado_v2`: misma receta que el modelo elegido en E9 (backbone
+  congelado, 30 épocas, sin volteo ni mosaico). El modelo anterior se conserva para comparar.
+- **Nunca se entrena con el split test.**
 
-**Estado.** ⏳ Pendiente de descargar y entrenar. Si se usa el test para comparar el modelo actual con el nuevo, se
-dirá en la memoria que es una segunda mirada al test.
+**Entrenamiento.** 3,8 h en la GPU del portátil; pose mAP50 0,995 en sus clips de validación (en E9 ya vimos que el
+mAP no basta para decidir: se decide con el error en metros).
+
+**Evidencia** (`python tools/evaluar_homografia.py --modelos models/puntos_congelado.pt models/puntos_congelado_v2.pt
+--min_inliers 4`, mediana de los errores medianos por clip):
+
+![Modelo de puntos con más estadios](figuras/mas_estadios.png)
+
+| Clips | Roboflow | Reentrenado (train) | **Reentrenado (train + validation)** | Clips en que mejora |
+|---|---|---|---|---|
+| Validación (SNGS-116 a 125) | 8,03 m | 1,18 m | **0,80 m** | 9 de 10 |
+| Test: estadios parecidos (25) | 10,75 m | 1,47 m | **0,90 m** | 22 de 25 |
+| Test: otro estadio (14) | 7,36 m | 4,44 m | **2,22 m** | 13 de 14 |
+| Todas las parejas: < 5 m | 30,6 % | 75,4 % | **90,6 %** | |
+| Fotogramas con homografía | 98,5 % | 90,2 % | **92,1 %** | |
+
+**Logrado.**
+- ✅ **En validación, el error baja de 1,18 a 0,80 m** (9 de 10 clips mejoran). Decidido con estos clips.
+- ✅ **En el test, en el estadio que fallaba, el error se reduce a la mitad** (4,44 → 2,22 m, 13 de 14 clips) y en los
+  estadios parecidos baja de 1,47 a 0,90 m. Más estadios en el entrenamiento era la solución que propusimos en E11.
+- ✅ El nuevo modelo encuentra homografía en más fotogramas (92,1 % frente a 90,2 %).
+
+**No logrado / dudas.**
+- ⚠️ En el estadio nuevo seguimos lejos del resto (2,2 m frente a 0,9 m). Todavía no ha visto suficientes estadios
+  como ese.
+- ⚠️ Un clip empeora en ese estadio (SNGS-191: 7,4 → 8,9 m).
+- ⚠️ **Segunda mirada al test:** el test ya se usó una vez con el modelo anterior (E11). Aquí no se ha elegido nada
+  con él (la decisión se tomó con la validación), pero es justo decirlo.
+- ⚠️ Curiosidad: en 5 clips de ese estadio el modelo de Roboflow (entrenado sobre todo con planos abiertos) acierta
+  más que los nuestros. Sugiere que ese estadio se parece más a sus datos que a los de SoccerNet.
+
+**🔀 Decisión: el modelo con más estadios pasa a ser el de por defecto** (`MODELO_CAMPO` en `src/posiciones.py` usa
+`puntos_congelado_v2.pt` si existe, si no el anterior, si no el de Roboflow).
+
+⏳ **Falta medir el sistema entero con él** (equipos, sentido de ataque y seguimiento):
+`python tools/recalcular_con_modelo.py --modelo models/puntos_congelado_v2.pt --clips ...` sobre los 39 clips de
+test. Según E15, una posición mejor también debería ayudar a seguir al jugador en ese estadio.
 
 ---
 
@@ -755,13 +797,14 @@ dirá en la memoria que es una segunda mirada al test.
 | D19 | Leer dorsales y usarlos para recuperar al jugador | Solo apariencia | Única señal que separa compañeros tras un corte | E16 |
 | D20 | Detectar cortes y descartar planos no tácticos | Tratar el vídeo como un plano | El tracker mezclaría personas entre planos | E17 |
 | D21 | Reentrenar con train + validation, nunca con test | Reentrenar con el test | El test tiene que seguir sin verse | E18 |
+| D21b | El modelo con más estadios pasa a ser el de por defecto | Mantener el de E9 | Validación: 1,18 → 0,80 m (9 de 10 clips); test, otro estadio: 4,44 → 2,22 m | `mas_estadios.png` |
 
 ## 5. Lo que no hemos logrado (todavía)
 
 | Qué | Cifra | Por qué | Qué lo ataca |
 |---|---|---|---|
 | Seguir a un jugador todo el tiempo | Test final: 38,0 % bien con OSNet (35,3 % antes); 38,8 % en estadios parecidos | El tracker lo pierde; la huella no separaba compañeros; en estadios nuevos, la posición falla | E15 (OSNet), E16 (dorsales), E18 |
-| Generalizar a todos los estadios | 4,4 m en uno con pista de atletismo | El modelo de puntos vio pocos estadios | E18 |
+| Generalizar a todos los estadios | 2,2 m en el estadio con pista de atletismo (antes 4,4 m; el resto 0,9 m) | El modelo de puntos aún vio pocos estadios así | Más datos de otras ligas; usar también las líneas del campo |
 | Métrica oficial completa | GS-HOTA 11,1 (base 22,3) | No leemos dorsales | E16 |
 | Sentido de ataque sin portero | 28 de 39 | Por el centro del equipo es poco fiable | Se puede forzar a mano |
 | Detectar a todos | 72-88 % de las personas | El detector de jugadores no se ha reentrenado | Trabajo futuro |
@@ -776,7 +819,7 @@ dirá en la memoria que es una segunda mirada al test.
 | Evaluación con SoccerNet | `python tools/evaluar_soccernet.py --n 10` | `outputs/soccernet_resultados*.csv` |
 | Error de la homografía por modelo | `python tools/evaluar_homografia.py --modelos ...` | consola + caché `puntos_*.npz` |
 | Todo con otro modelo de puntos | `python tools/recalcular_con_modelo.py --modelo models/puntos_congelado.pt` | `outputs/puntos_congelado_mi4/` |
-| Etiquetas y reentrenamiento | `python tools/etiquetas_puntos_soccernet.py` · `python tools/entrenar_puntos.py --congelar` | `data/puntos_campo/`, `models/` |
+| Etiquetas y reentrenamiento | `python tools/etiquetas_puntos_soccernet.py [--split train valid]` · `python tools/entrenar_puntos.py --congelar [--nombre congelado_v2]` | `data/puntos_campo/`, `models/` |
 | Test final | `python tools/evaluar_soccernet.py --saltar 10` | `outputs/soccernet_resultados_desde10.csv` |
 | GS-HOTA | `python tools/gs_hota.py --base ... --etiqueta ...` | `outputs/gsr/*_gs_hota.csv` |
 | Comparar modelos de re-ID | `python tools/comparar_reid.py [--seguimiento]` | `outputs/reid/` |

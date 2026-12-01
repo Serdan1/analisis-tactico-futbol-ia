@@ -52,20 +52,25 @@ def diagnostico():
 
 
 def camino_error():
-    """Del primer resultado en SoccerNet al test final."""
-    etapas = ["Roboflow\n(validación)", "Reentrenado\n(validación)", "Test final:\nestadios parecidos",
-              "Test final:\notro estadio"]
-    valores = [7.80, 1.14, 1.36, 4.44]
-    fig, ax = plt.subplots(figsize=(7.5, 3.4))
-    ax.plot(range(4), valores, color=AZUL, lw=2, marker="o", ms=8)
-    for i, v in enumerate(valores):
-        ax.text(i, v + 0.35, f"{coma(v)} m", ha="center", color=TEXTO, fontsize=9)
+    """tools/evaluar_homografia.py --min_inliers 4 sobre los 49 clips de test (mediana de las medianas por clip)."""
+    etapas = ["Puntos de Roboflow", "Reentrenado\ncon train (50 clips)", "Reentrenado con train\n+ validation (más estadios)"]
+    series = [("Validación (SNGS-116 a 125)", [8.03, 1.18, 0.80], AZUL),
+              ("Test: estadios parecidos (25 clips)", [10.75, 1.47, 0.90], AQUA),
+              ("Test: otro estadio (14 clips)", [7.36, 4.44, 2.22], NARANJA)]
+    fig, ax = plt.subplots(figsize=(8, 3.8))
+    desplaz = {AZUL: -0.75, AQUA: 0.3, NARANJA: 0.3}     # para que no se pisen las etiquetas cercanas
+    for nombre, v, c in series:
+        ax.plot(range(3), v, color=c, lw=2, marker="o", ms=8, label=nombre)
+        for i, y in enumerate(v[1:], 1):
+            ax.text(i + 0.07, y + desplaz[c], f"{coma(y)} m", color=TEXTO, fontsize=8)
     ax.axhline(0.44, color=GRIS, ls="--", lw=1)
-    ax.text(3.35, 0.58, "techo con puntos perfectos: 0,44 m", ha="right", color=TEXTO2, fontsize=8)
-    ax.set_xticks(range(4), etapas)
-    ax.set_ylim(0, 9)
+    ax.text(-0.15, 0.05, "techo con puntos perfectos: 0,44 m", ha="left", color=TEXTO2, fontsize=8)
+    ax.set_xticks(range(3), etapas)
+    ax.set_xlim(-0.2, 2.45)
+    ax.set_ylim(0, 12)
     ax.set_ylabel("error mediano (m)")
-    ax.set_title("Cómo ha cambiado el error de posición")
+    ax.set_title("Cómo ha cambiado el error de posición de los jugadores")
+    ax.legend(frameon=False, fontsize=8.5)
     ax.yaxis.grid(True)
     guardar(fig, "camino_error.png")
 
@@ -207,6 +212,28 @@ def test_final_reid():
     guardar(fig, "test_final_reid.png")
 
 
+def mas_estadios():
+    """tools/evaluar_homografia.py --min_inliers 4, mediana de los errores medianos por clip."""
+    grupos = ["Validación\n(SNGS-116 a 125)", "Test: estadios parecidos\n(SNGS-126 a 150)",
+              "Test: otro estadio\n(SNGS-187 a 200)"]
+    v1 = [1.18, 1.47, 4.44]
+    v2 = [0.80, 0.90, 2.22]
+    x = np.arange(3)
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    ax.bar(x - 0.18, v1, 0.34, color=AZUL, label="reentrenado con train (50 clips)")
+    ax.bar(x + 0.18, v2, 0.34, color=NARANJA, label="reentrenado con train + validation (más estadios)")
+    for xi, a, b in zip(x, v1, v2):
+        ax.text(xi - 0.18, a + 0.08, f"{coma(a)} m", ha="center", fontsize=8, color=TEXTO)
+        ax.text(xi + 0.18, b + 0.08, f"{coma(b)} m", ha="center", fontsize=8, color=TEXTO)
+    ax.set_xticks(x, grupos)
+    ax.set_ylabel("error mediano (m)")
+    ax.set_ylim(0, 5)
+    ax.set_title("Modelo de puntos con más estadios (el de Roboflow: 8-11 m)")
+    ax.legend(frameon=False, ncols=2, loc="upper center", bbox_to_anchor=(0.5, -0.22), fontsize=8.5)
+    ax.yaxis.grid(True)
+    guardar(fig, "mas_estadios.png")
+
+
 def medidas_campo():
     """tests/test_medidas_campo.py y simulación de la bitácora: plantilla de 105 x 68 sobre otro campo."""
     campos = ["103 x 67", "101 x 68\n(como Anfield)", "100 x 64", "110 x 75"]
@@ -248,5 +275,5 @@ def suavizado():
 
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, medidas_campo, suavizado):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, medidas_campo, suavizado):
         f()
