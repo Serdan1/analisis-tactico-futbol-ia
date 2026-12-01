@@ -107,7 +107,7 @@ flowchart TB
     I --> J["E12-E13 · Medidas del campo<br/>e integración con Alex y Pablo"]
     J --> K["E14 · ¿Qué demo?<br/>vídeo largo → hace falta más"]
     K --> L["E15 · OSNet (profesor) ✅ 49 % → 87,5 %<br/>test final: 38,0 % bien, 3,9 % otro<br/>(antes 35,3 % / 6,0 %)"]
-    K --> M["E16 · Dorsales ⏳"]
+    K --> M["E16 · Dorsales ⏸️ aparcado"]
     K --> N["E17 · Vídeos largos ⏳"]
     K --> O["E18 · Más estadios ✅<br/>0,80 m validación<br/>2,22 m otro estadio"]
 ```
@@ -707,8 +707,16 @@ flowchart LR
   - sin dorsal, en modo normal, coge al compañero;
   - con dorsal vuelve a él y nunca coge al compañero.
 
-**Estado.** ⏳ Código y pruebas listos; falta entrenar (`recortes_dorsales.py` → `entrenar_dorsales.py` →
-`evaluar_dorsales.py`).
+**Estado.** ⏸️ **Aparcado (decisión D23).** Código y pruebas listos (`recortes_dorsales.py` → `entrenar_dorsales.py`
+→ `evaluar_dorsales.py`), sin entrenar ni evaluar. Motivos:
+- En muchos planos el dorsal no se ve: en el clip de desarrollo un jugador lejano ocupa ~23 × 58 px (el número tendría
+  4-5 px); en SoccerNet, ~50 × 135 px, y solo cuando está de espaldas, nítido y sin tapar.
+- Nuestros trozos de trayectoria son cortos (~8 cambios de número por jugador en 30 s, ~4 s cada uno): pocas
+  oportunidades de verlo. El reto oficial de SoccerNet usa trozos de cientos de fotogramas.
+- Con 16 días hasta la presentación, se prioriza lo que no depende de ver el número: mejorar el tracker (#16) y unir
+  trozos con reglas seguras (asociación global).
+- Si sobra tiempo se prueba con un criterio fijado de antemano: se queda solo si lee mal menos de un 5 % de los trozos
+  que lee y mejora el seguimiento sin aumentar las posiciones de otro jugador, medido en los 4 partidos de decidir.
 
 ### E17 · Vídeos largos de televisión
 
@@ -809,6 +817,21 @@ models/puntos_congelado_v2.pt --clips ...`, 39 clips de test, huellas de OSNet f
   (cámara más baja, otra luz) o que su tau no sirva allí. **No se ajusta nada con estos clips**, porque son del test.
 - ⚠️ El sentido de ataque no mejora (27 de 39): falla cuando el portero apenas sale y hay que decidir por el centro
   de cada equipo, y eso no depende tanto de la posición.
+
+### Plan hasta la presentación (17 de diciembre)
+
+```mermaid
+flowchart LR
+    P1["1 · Decidir con 4 partidos<br/>re-ID y seguidor<br/>(1-3 dic)"] --> P2["2 · Tracker #16<br/>ByteTrack ajustado<br/>vs BoT-SORT<br/>(4-6 dic)"]
+    P2 --> P3["3 · Asociación global<br/>de trozos con reglas<br/>(7-10 dic)"]
+    P3 --> P4["4 · Medición final<br/>una vez, partidos 8 y 11<br/>(11 dic)"]
+    P4 --> P5["5 · Demo, vídeo de respaldo,<br/>diapositivas, guía<br/>(12-16 dic)"]
+    P1 -.->|"imprescindible"| P4
+    P4 -.->|"imprescindible"| P5
+```
+
+Los puntos 1, 4 y 5 son imprescindibles; el 2 y el 3 suben el nivel y son lo primero que se recorta si algo se
+retrasa (quedarían documentados como "probado hasta aquí").
 
 ---
 
@@ -1005,6 +1028,7 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | D21 | Reentrenar con train + validation, nunca con test | Reentrenar con el test | El test tiene que seguir sin verse | E18 |
 | D21b | El modelo con más estadios pasa a ser el de por defecto | Mantener el de E9 | Validación: 1,18 → 0,80 m (9 de 10 clips); test, otro estadio: 4,44 → 2,22 m | `mas_estadios.png` |
 | D22 | Separar por partido: decidir con 4 partidos (validation + partido 7) y medir una vez con los partidos 8 y 11 | Seguir con la división por clips | La validación era 1 solo partido y 6 clips del test eran de ese partido | Sección 4.5 |
+| D23 | Aparcar los dorsales; priorizar tracker (#16) y asociación global de trozos con reglas | Entrenar y evaluar ya el lector | Beneficio dudoso (dorsal poco visible, trozos cortos) y poco tiempo; el código queda listo con un criterio de aceptación fijado | E16 |
 
 ## 6. Lo que no hemos logrado (todavía)
 
