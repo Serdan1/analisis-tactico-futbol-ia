@@ -36,6 +36,7 @@
    - [E16 · Leer dorsales](#e16--leer-dorsales)
    - [E17 · Vídeos largos de televisión](#e17--vídeos-largos-de-televisión)
    - [E18 · Más estadios para el modelo de puntos](#e18--más-estadios-para-el-modelo-de-puntos)
+   - [E19 · Equipos con sol y sombra](#e19--equipos-con-sol-y-sombra)
 4. [Metodología: cómo evitamos engañarnos](#4-metodología-cómo-evitamos-engañarnos)
 5. [Registro de decisiones](#5-registro-de-decisiones)
 6. [Lo que no hemos logrado (todavía)](#6-lo-que-no-hemos-logrado-todavía)
@@ -818,6 +819,45 @@ models/puntos_congelado_v2.pt --clips ...`, 39 clips de test, huellas de OSNet f
 - ⚠️ El sentido de ataque no mejora (27 de 39): falla cuando el portero apenas sale y hay que decidir por el centro
   de cada equipo, y eso no depende tanto de la posición.
 
+### E19 · Equipos con sol y sombra
+
+**Por qué.** Al procesar los 68 clips del conjunto de decidir (sección 4.7), los equipos, que acertaban un 99 % en
+todos los partidos vistos hasta entonces, bajaron al **86 % en el partido 3**, con clips al 51-56 % (lo mismo que al
+azar). Los equipos salieron con los nombres "verde claro" y "verde oscuro", y los equipos reales visten amarillo y
+blanco.
+
+**Diagnóstico.** En ese partido media cancha está al sol y media a la sombra. En un fotograma de SNGS-058, **todos los
+jugadores al sol (brillo del torso > 180) quedaron en un grupo y todos los de la sombra (< 151) en el otro, fueran del
+equipo que fueran**. El color del torso era un histograma HSV que incluye el brillo, y el sol cambia el brillo mucho
+más de lo que se diferencian dos camisetas. K-Means separó la luz.
+
+**Por qué no lo vimos antes.** Todas las decisiones de equipos se tomaron con el clip de desarrollo y luego con el
+partido 7, que no tienen sombras fuertes. Es justo lo que tenía que destapar decidir con más partidos (D22).
+
+**Qué hicimos.** Tres formas de medir el color del torso (`COLOR_MODO` en `src/fase1_tracking.py`), todas de 128
+valores para no cambiar nada más:
+
+| Modo | Qué hace | Riesgo |
+|---|---|---|
+| `hsv` (original) | Histograma de tono, saturación y brillo | El sol y la sombra lo dominan |
+| `hs` | Solo tono y saturación | No distingue negro de blanco (los dos sin saturación) |
+| `vonkries` | Corrige la luz del recorte con el color del césped junto a los pies, como si todo estuviera bajo la misma luz, y luego HSV | Necesita ver césped junto al jugador |
+
+`tests/test_color_luz.py` lo comprueba con una escena sintética: `hs` y `vonkries` dan el mismo color al sol y a la
+sombra (el original no), y solo `vonkries` separa una camiseta negra de una blanca.
+
+**Primera evidencia (un solo clip, SNGS-058, separación de equipos entera):** `hsv` 52 %, `hs` 99,9 %,
+`vonkries` 99,2 %.
+
+**🔀 Decisión pendiente, con criterio fijado antes:** `tools/comparar_color_equipos.py` repite la separación de
+equipos con cada modo en los 68 clips de decidir. Se elige el modo con **mejor acierto en el peor partido** (que no
+falle en ninguno); a igualdad, la mejor media. Si `hs` y `vonkries` empatan, se prefiere `vonkries`, que no tiene el
+problema del negro y el blanco. ⏳ *Pendiente de ejecutar.*
+
+**Nota sobre el partido 7 en esa tabla.** Sus 10 clips ya estaban procesados desde el principio con el modelo de
+puntos de Roboflow, y `main.py` reutilizó esas posiciones (por eso salen 7,6 m de error). Las herramientas de
+comparación usan para esos clips las posiciones del modelo de E9 (`outputs/puntos_congelado_mi4`).
+
 ### Plan hasta la presentación (17 de diciembre)
 
 ```mermaid
@@ -1028,6 +1068,7 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | D21 | Reentrenar con train + validation, nunca con test | Reentrenar con el test | El test tiene que seguir sin verse | E18 |
 | D21b | El modelo con más estadios pasa a ser el de por defecto | Mantener el de E9 | Validación: 1,18 → 0,80 m (9 de 10 clips); test, otro estadio: 4,44 → 2,22 m | `mas_estadios.png` |
 | D22 | Separar por partido: decidir con 4 partidos (validation + partido 7) y medir una vez con los partidos 8 y 11 | Seguir con la división por clips | La validación era 1 solo partido y 6 clips del test eran de ese partido | Sección 4.5 |
+| D24 | Medir el color del torso sin que la luz lo domine (modo elegido en decidir con el criterio del peor partido) | Histograma HSV con brillo | Partido 3: K-Means separaba sol y sombra (52 %); con la luz corregida, 99 % | E19 |
 | D23 | Aparcar los dorsales; priorizar tracker (#16) y asociación global de trozos con reglas | Entrenar y evaluar ya el lector | Beneficio dudoso (dorsal poco visible, trozos cortos) y poco tiempo; el código queda listo con un criterio de aceptación fijado | E16 |
 
 ## 6. Lo que no hemos logrado (todavía)
@@ -1060,5 +1101,6 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Test final con OSNet | `python tools/evaluar_soccernet.py --saltar 10 --reid osnet_soccernet` | `outputs/soccernet_resultados_desde10_osnet_soccernet.csv` |
 | Partidos de cada conjunto e intervalos de confianza | `python tools/comprobar_metodologia.py` | `outputs/metodologia_*.csv` |
 | Curvas de entrenamiento | `runs/puntos/<modelo>/results.csv` (copiadas en `docs/datos/`) | `figuras/curvas_entrenamiento.png` |
-| Pruebas automáticas | `python -m pytest -q tests` | 45 pruebas |
+| Color del torso para los equipos | `python tools/comparar_color_equipos.py` | `outputs/color_equipos_por_*.csv` |
+| Pruebas automáticas | `python -m pytest -q tests` | 48 pruebas |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |

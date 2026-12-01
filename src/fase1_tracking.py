@@ -81,16 +81,53 @@ def recortar(frame_bgr: np.ndarray, x1, y1, x2, y2, margen: float = 0.0) -> np.n
     return cv2.cvtColor(frame_bgr[y1:max(y2, y1 + 1), x1:max(x2, x1 + 1)], cv2.COLOR_BGR2RGB)
 
 
-def color_torso(frame_bgr: np.ndarray, x1, y1, x2, y2) -> np.ndarray:
-    """Histograma HSV (8 x 4 x 4 = 128 valores) de la zona del torso, normalizado."""
+# Cómo se mide el color del torso (128 valores en todos los modos):
+#   hsv      histograma HSV 8 x 4 x 4 (el original). El brillo V pesa mucho: con sol y sombra en el mismo
+#            campo, K-Means separa sol/sombra en vez de equipos (partido 3: 53 % de acierto).
+#   hs       solo tono y saturación (16 x 8). Inmune al brillo, pero no distingue negro de blanco.
+#   vonkries corrige la luz del recorte con el color del césped junto a los pies (como si todo estuviera
+#            bajo la misma luz) y después HSV 8 x 4 x 4. Mantiene el brillo y quita el efecto sol/sombra.
+# Se elige con tools/comparar_color_equipos.py en los partidos de decidir.
+COLOR_MODO = "hsv"
+COLOR_MODOS = ("hsv", "hs", "vonkries")
+CESPED_REF = np.array([60, 140, 60], np.float32)      # BGR de un césped "medio" de referencia
+
+
+def _hist(hsv, canales, bins, rangos, mascara=None):
+    hist = cv2.calcHist([hsv], canales, mascara, bins, rangos).ravel()
+    hist = np.sqrt(hist / max(hist.sum(), 1))          # raíz: compara mejor histogramas
+    return (hist / (np.linalg.norm(hist) + 1e-9)).astype(np.float32)
+
+
+def color_cesped(frame_bgr: np.ndarray, x1, y1, x2, y2) -> np.ndarray | None:
+    """Color medio (BGR) del césped junto a los pies de la caja, o None si no se ve césped."""
+    H, W = frame_bgr.shape[:2]
+    w = x2 - x1
+    anillo = frame_bgr[max(0, y2 - 5):min(H, y2 + 8), max(0, x1 - w):min(W, x2 + w)].reshape(-1, 3)
+    if len(anillo) == 0:
+        return None
+    hsv = cv2.cvtColor(anillo.reshape(-1, 1, 3), cv2.COLOR_BGR2HSV).reshape(-1, 3)
+    verde = anillo[(hsv[:, 0] > 25) & (hsv[:, 0] < 95) & (hsv[:, 1] > 40)]
+    return np.median(verde, 0).astype(np.float32) if len(verde) > 5 else None
+
+
+def color_torso(frame_bgr: np.ndarray, x1, y1, x2, y2, modo: str | None = None) -> np.ndarray:
+    """Histograma de color (128 valores, norma 1) de la zona del torso. Ver COLOR_MODO."""
+    modo = modo or COLOR_MODO
+    x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
     h, w = y2 - y1, x2 - x1
     zona = frame_bgr[y1 + int(.15 * h):y1 + int(.55 * h), x1 + int(.15 * w):max(x2 - int(.15 * w), x1 + int(.15 * w) + 1)]
     if zona.size == 0:
         return np.zeros(128, np.float32)
-    hsv = cv2.cvtColor(zona, cv2.COLOR_BGR2HSV)
-    hist = cv2.calcHist([hsv], [0, 1, 2], None, [8, 4, 4], [0, 180, 0, 256, 0, 256]).ravel()
-    hist = np.sqrt(hist / max(hist.sum(), 1))          # raíz: compara mejor histogramas
-    return (hist / (np.linalg.norm(hist) + 1e-9)).astype(np.float32)
+    if modo == "hs":
+        return _hist(cv2.cvtColor(zona, cv2.COLOR_BGR2HSV), [0, 1], [16, 8], [0, 180, 0, 256])
+    if modo == "vonkries":
+        cesped = color_cesped(frame_bgr, x1, y1, x2, y2)
+        if cesped is not None:
+            zona = np.clip(zona.astype(np.float32) * (CESPED_REF / np.clip(cesped, 1, None)), 0, 255).astype(np.uint8)
+    elif modo != "hsv":
+        raise ValueError(f"modo de color desconocido: {modo}")
+    return _hist(cv2.cvtColor(zona, cv2.COLOR_BGR2HSV), [0, 1, 2], [8, 4, 4], [0, 180, 0, 256, 0, 256])
 
 
 def calcular_embeddings(video, todos: pd.DataFrame, extractor,
