@@ -1246,5 +1246,5 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Curvas de entrenamiento | `runs/puntos/<modelo>/results.csv` (copiadas en `docs/datos/`) | `figuras/curvas_entrenamiento.png` |
 | Color del torso para los equipos | `python tools/comparar_color_equipos.py` | `outputs/color_equipos_por_*.csv` |
 | Comparar trackers | `python tools/comparar_trackers.py --detectar` · `--huellas` · (sin nada) | `outputs/trackers/` |
-| Pruebas automáticas | `python -m pytest -q tests` | 55 pruebas |
+| Pruebas automáticas | `python -m pytest -q tests` | 56 pruebas |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |
