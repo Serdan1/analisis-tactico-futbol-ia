@@ -339,6 +339,7 @@ def main(argv=None):
                     choices=["bytetrack", "bytetrack_90", "ocsort", "botsort", "cbiou", "mcbyte"],
                     help="tracker de la fase vídeo. Por defecto McByte (compensa el movimiento de la cámara): "
                          "elegido en 4 partidos (docs/bitacora.md, E20, D26)")
+    ap.add_argument("--salida", default="outputs", help="carpeta donde se crea <clip>/ con los resultados")
     ap.add_argument("--sin_unir", action="store_true",
                     help="no unir los trozos de cada jugador tras las huellas (E21, D28)")
     ap.add_argument("--device", default=None, help="cuda o cpu (por defecto, cuda si hay GPU)")
@@ -361,7 +362,7 @@ def main(argv=None):
     video = Path(a.video)
     if not video.exists():
         print(f"✗ No encuentro el vídeo {video}"); return 1
-    salida = Path("outputs") / video.stem
+    salida = Path(a.salida) / video.stem
     salida.mkdir(parents=True, exist_ok=True)
 
     # Por defecto se empieza en la primera fase cuyo resultado falta

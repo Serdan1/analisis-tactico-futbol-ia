@@ -77,6 +77,12 @@ def main():
     ap.add_argument("--reid", choices=list(MODELOS_REID), default=None,
                     help="rehacer huellas y equipos con este modelo (sin volver a pasar YOLO) y evaluar con "
                          "sus reglas del seguidor; los resultados van a un csv aparte")
+    ap.add_argument("--salida", default="outputs",
+                    help="carpeta de resultados (p. ej. outputs/final para la medición final, sin mezclar)")
+    ap.add_argument("--rehacer", action="store_true",
+                    help="pasar cada clip desde el vídeo con el sistema actual (los clips ya terminados en "
+                         "--salida no se repiten, así que se puede parar y seguir)")
+    ap.add_argument("--etiqueta", default="", help="se añade al nombre del csv de resultados")
     a = ap.parse_args()
 
     if a.conjunto:
@@ -98,9 +104,12 @@ def main():
         t0 = time.time()
         try:
             video = a_mp4(clip)
-            carpeta = Path("outputs") / clip
+            carpeta = Path(a.salida) / clip
             if not a.solo_evaluar:
-                args = ["--video", str(video).replace("\\", "/"), "--hasta", "equipos", "--silencio"]
+                args = ["--video", str(video).replace("\\", "/"), "--hasta", "equipos", "--silencio",
+                        "--salida", a.salida]
+                if a.rehacer and not (carpeta / "equipos.json").exists():
+                    args += ["--desde", "video"]                # todo desde cero, sin reutilizar nada viejo
                 if a.modelo_campo:
                     args += ["--modelo_campo", a.modelo_campo]
                 if a.reid:
@@ -135,6 +144,8 @@ def main():
             nombre = nombre.replace(".csv", f"_{Path(a.modelo_campo).stem}.csv")
         if a.reid:
             nombre = nombre.replace(".csv", f"_{a.reid}.csv")
+        if a.etiqueta:
+            nombre = nombre.replace(".csv", f"_{a.etiqueta}.csv")
         df.to_csv(nombre, index=False)
         print("\n" + df[["clip", "error_mediana_m", "error_p95_m", "detectadas_pct", "cambios_numero",
                          "equipos_acierto_pct", "sentido_ok", "reid_bien_pct", "reid_otro_pct",

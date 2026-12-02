@@ -39,6 +39,7 @@
    - [E19 · Equipos con sol y sombra](#e19--equipos-con-sol-y-sombra)
    - [E20 · Probar otros trackers (#16)](#e20--probar-otros-trackers-16)
    - [E21 · Unir los trozos de cada jugador (punto 3)](#e21--unir-los-trozos-de-cada-jugador-punto-3)
+   - [E22 · Medición final (punto 4)](#e22--medición-final-punto-4)
 4. [Metodología: cómo evitamos engañarnos](#4-metodología-cómo-evitamos-engañarnos)
 5. [Registro de decisiones](#5-registro-de-decisiones)
 6. [Lo que no hemos logrado (todavía)](#6-lo-que-no-hemos-logrado-todavía)
@@ -1152,6 +1153,21 @@ se ha unido con otro, el sistema lo traduce solo.
 **Resumen de los puntos 2 y 3:** seguir a un jugador pasa de **39,7 % a 48,1 %** del tiempo con la posición
 correcta (+8,4 puntos), con la misma proporción de posiciones de otro jugador (4,4 → 4,8 %), en 4 de 4 partidos.
 
+### E22 · Medición final (punto 4)
+
+**Qué y por qué así.** Todo lo anterior se decidió con los 4 partidos de "decidir". Ahora se mide **una sola vez**
+el sistema tal como queda, en los dos partidos que no se han usado para decidir nada (8 y 11). La medición está
+apuntada en el registro de miradas (4.4, fila 5) antes de ejecutarla, y pase lo que pase no se cambia nada después.
+
+Para no mezclar nada viejo, se pasa cada clip desde el vídeo a una carpeta aparte (`outputs/final/`).
+
+**Con qué comparar.** La última vez que se midió el sistema entero en estos partidos (mirada 4, E18: ByteTrack y
+OSNet fútbol) seguía bien al jugador el 40,0 % del tiempo con un 4,1 % de otro jugador. En "decidir", los cambios
+de E20 y E21 subieron esa cifra de 39,7 % a 48,1 %. Si el test se parece, todo bien; si sale mucho menos, es que
+nos sobreajustamos a "decidir", y así se contará.
+
+**Resultados.** Pendiente.
+
 ### Plan hasta la presentación (17 de diciembre)
 
 ```mermaid
@@ -1237,6 +1253,7 @@ Cada vez que se mira el test se pierde un poco de su independencia. La regla es 
 | 2 | Seguidor con OSNet fútbol (E15) | No: elegido con el ajuste en validación |
 | 3 | Error de posición con el modelo de más estadios (E18) | No: la decisión se tomó con los 10 clips de validación |
 | 4 | Sistema entero con el modelo de más estadios (E18) | No: el modelo se eligió con la validación. Sirvió para descartar una hipótesis (E15), no para ajustar |
+| 5 | **Medición final** (E22), apuntada aquí el 2 de diciembre ANTES de ejecutarla. Sistema congelado: puntos v2, tracker McByte (D26), OSNet deportes (D25), seguidor D27, unión de trozos D28, color `hs` (D24), sin dorsales. Solo los partidos 8 y 11 (`test_independiente`, 39 clips), resultados por partido y GS-HOTA | No, y no se tocará nada después: lo que salga es lo que se presenta |
 
 Como el test se ha mirado varias veces, **la medición definitiva se hará una sola vez al final**, con todo congelado
 (modelo de puntos, re-ID, seguidor, dorsales) y apuntado aquí antes de ejecutarla. Y además (ver 4.5) solo con los

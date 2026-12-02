@@ -104,7 +104,11 @@ def main():
               "outputs/soccernet_resultados_desde10_osnet_soccernet.csv":
                   (None, ["error_mediana_m", "reid_bien_pct", "reid_otro_pct", "tracker_bien_pct"]),
               "outputs/puntos_congelado_v2_mi4/soccernet_resultados.csv":
-                  (None, ["error_mediana_m", "reid_bien_pct", "reid_otro_pct", "tracker_bien_pct"])}
+                  (None, ["error_mediana_m", "reid_bien_pct", "reid_otro_pct", "tracker_bien_pct"]),
+              # medición final (E22): sistema congelado, solo partidos que no se usaron para decidir
+              "outputs/soccernet_resultados_test_independiente_final.csv":
+                  (None, ["error_mediana_m", "reid_bien_pct", "reid_otro_pct", "tracker_bien_pct",
+                          "tracker_otro_pct", "cambios_por_jugador", "equipos_acierto_pct"])}
     for ruta, (columna_modelo, medidas) in tablas.items():
         if not Path(ruta).exists():
             continue
