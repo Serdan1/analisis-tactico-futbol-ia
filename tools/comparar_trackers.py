@@ -22,13 +22,16 @@ El criterio para elegir está escrito en docs/bitacora.md (E20) ANTES de ver los
 """
 import argparse
 import json
+import warnings
 import os
 import sys
 import time
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
+warnings.filterwarnings("ignore", category=FutureWarning)   # avisos de supervision, repetidos en cada proceso
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.evaluacion_soccernet import (cambios_de_numero, cargar_verdad, clips_del_conjunto,  # noqa: E402
@@ -152,9 +155,10 @@ def main():
             quedan = (time.time() - t0) / k * (len(listos) - k) / 60
             print(f"  [{k}/{len(listos)}] {futuros[fut]} · ~{quedan:.0f} min restantes", flush=True)
     df = pd.DataFrame(filas)
-    partido = {c: info_clip(ORIGEN / c / "Labels-GameState.json").get("game_id") for c in listos}
-    df["partido"] = df.clip.map(partido)
     SALIDA.mkdir(parents=True, exist_ok=True)
+    df.to_csv(SALIDA / f"comparacion_clips_{a.conjunto}.csv", index=False)   # lo caro, guardado ya
+    partido = {c: info_clip(ORIGEN / c / "Labels-GameState.json").get("game_id") for c in listos}
+    df["partido"] = df["clip"].map(partido)          # df.clip es un método de pandas, no la columna
     df.to_csv(SALIDA / f"comparacion_clips_{a.conjunto}.csv", index=False)
     por_partido = resumir(df, ["tracker", "partido"])
     por_partido.to_csv(SALIDA / f"comparacion_partidos_{a.conjunto}.csv", index=False)
