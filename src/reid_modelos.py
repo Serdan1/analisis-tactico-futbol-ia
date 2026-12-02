@@ -61,17 +61,23 @@ def quitar_color(embs: np.ndarray) -> np.ndarray:
 # Depende del modelo: se calibra con tools/comparar_reid.py y se guarda en models/tau_reid.json.
 TAU_RESNET = 0.80
 RUTA_TAUS = "models/tau_reid.json"
+# tau con que SIGUE el seguidor (ajustado con tools/ajustar_seguidor.py en los 4 partidos de decidir;
+# no es el de la prueba 1, que calibra "reconocer entre compañeros").
 TAU_CONOCIDOS = {"resnet18+color": TAU_RESNET,    # FAR/FRR en 2e57b9_0 (notebook 09)
-                 "osnet_soccernet": 0.558}        # prueba 1 de comparar_reid.py (SNGS-116 a 125)
+                 "osnet_sportsmot": 0.719,        # 1,15 x 0,625 (prueba 1, 4 partidos)
+                 "osnet_soccernet": 0.621}        # 1,15 x 0,540
 
-# Reglas del seguidor para cada modelo, elegidas con el seguidor entero en SNGS-116 a 125
-# (tools/ajustar_seguidor.py). Criterio fijado ANTES de ver los resultados: el que más tiempo
-# sigue bien al jugador con menos de un 5 % de posiciones de otro jugador.
+# Reglas del seguidor para cada modelo, elegidas con el seguidor entero en los 4 partidos de decidir
+# (tools/ajustar_seguidor.py, 68 clips). Criterio fijado ANTES de ver los resultados: el que más tiempo
+# sigue bien al jugador con menos de un 5 % de posiciones de otro jugador; a igualdad, OSNet deportes.
 # - resnet18: prudente (E10). Su huella no separa compañeros: mejor no recuperar tras 0,5 s.
-# - osnet_soccernet: tau 0,558, sin límite de tiempo perdido, sin confiar_tracker
-#   -> 41,2 % bien, 4,7 % de otro (prudente: 26,5 % / 0,8 %). Su huella sí separa compañeros.
+# - osnet_sportsmot (elegido): tau 0,719, recupera hasta 0,5 s perdido, confía en el tracker
+#   -> 39,7 % bien, 4,4 % de otro (solo el tracker: 36,1 % / 3,8 %).
+# - osnet_soccernet: lo mismo con tau 0,621 -> 39,4 % / 4,6 % (empate; no sabemos con qué partidos se entrenó).
+# Con el partido 7 solo había salido "sin límite de tiempo perdido"; con 4 partidos daba un 9-10 % de otro.
 SEGUIDOR = {"resnet18": dict(max_hueco_s=0.5, confiar_tracker=False),
-            "osnet_soccernet": dict(max_hueco_s=None, confiar_tracker=False)}
+            "osnet_sportsmot": dict(max_hueco_s=0.5, confiar_tracker=True),
+            "osnet_soccernet": dict(max_hueco_s=0.5, confiar_tracker=True)}
 SEGUIDOR_POR_DEFECTO = dict(max_hueco_s=0.5, confiar_tracker=False)
 
 

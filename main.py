@@ -309,10 +309,10 @@ def main(argv=None):
     ap.add_argument("--min_inliers", type=int, default=4, help="inliers mínimos para aceptar una homografía")
     ap.add_argument("--tau", type=float, default=None,
                     help="umbral de re-identificación (por defecto, el calibrado para el modelo de --reid)")
-    ap.add_argument("--reid", default="osnet_soccernet",
+    ap.add_argument("--reid", default="osnet_sportsmot",
                     choices=["resnet18", "osnet_msmt17", "osnet_sportsmot", "osnet_soccernet", "dinov2"],
                     help="modelo para las huellas de apariencia (fase huellas). Por defecto OSNet ajustada con "
-                         "fútbol: 87,5 %% entre compañeros frente al 48,9 %% de ResNet (docs/bitacora.md, E15)")
+                         "deportes: elegida en 4 partidos (docs/bitacora.md, E15, D25)")
     ap.add_argument("--device", default=None, help="cuda o cpu (por defecto, cuda si hay GPU)")
     ap.add_argument("--silencio", action="store_true", help="menos mensajes de progreso")
     a = ap.parse_args(argv)

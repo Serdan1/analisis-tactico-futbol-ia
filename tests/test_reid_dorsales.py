@@ -113,10 +113,13 @@ def test_variante_color_y_tau(tmp_path, monkeypatch):
     sin = R.huella_reid(e, "osnet_soccernet")
     assert sin.shape == (4, 512) and np.allclose(np.linalg.norm(sin.astype(np.float32), axis=1), 1, atol=1e-2)
     ruta = tmp_path / "tau.json"
-    ruta.write_text(json.dumps({"osnet_soccernet": 0.558, "osnet_soccernet+color": 0.506}))
+    ruta.write_text(json.dumps({"osnet_soccernet": 0.5, "osnet_msmt17+color": 0.637, "osnet_msmt17": 0.651}))
     monkeypatch.setattr(R, "RUTA_TAUS", str(ruta))
-    assert R.tau_de("osnet_soccernet") == 0.558          # la variante sin color, que es la que se usa
+    assert R.tau_de("osnet_soccernet") == 0.621          # el ajustado para seguir manda sobre el calibrado
+    assert R.tau_de("osnet_msmt17") == 0.637             # sin ajustar: el calibrado de su variante (con color)
     assert R.tau_de("dinov2") is None and R.tau_de("resnet18") == 0.80
+    reglas = R.reglas_seguidor("osnet_sportsmot")
+    assert reglas["tau"] == 0.719 and reglas["max_hueco_s"] == 0.5 and reglas["confiar_tracker"]
 
 
 def test_conjuntos_separados_por_partido(tmp_path):
