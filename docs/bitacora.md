@@ -1108,7 +1108,49 @@ por jugador y el seguimiento de un jugador (solo con el número ya unido, y con 
    en **al menos 3 de los 4 partidos**. Si no, no se une (más simple).
 3. A igualdad (menos de 1 punto), la de más uniones bien hechas.
 
-**Resultados.** Pendiente.
+**Resultados** (68 clips de 4 partidos, ~29 min en el procesador; "número" = seguir solo con el número ya unido):
+
+![Unir trozos: aciertos frente a errores](figuras/union_trozos.png)
+
+| tau | Hueco máx. | Uniones | Bien hechas | Cambios por jugador | Número: bien / otro | Seguidor: bien / otro | Partidos mejor |
+|---|---|---|---|---|---|---|---|
+| 0,65 | sin límite | 2306 | 71,8 % | 3,44 | 61,1 / 14,2 % | 57,4 / 9,6 % | 4 |
+| 0,45 | sin límite | 1431 | 85,4 % | 3,54 | 59,1 / 9,7 % | 56,0 / 7,1 % | 4 |
+| 0,35 | sin límite | 773 | 93,4 % | 3,69 | 53,8 / 7,2 % | 52,7 / 5,3 % | 4 |
+| 0,25 | sin límite | 205 | 98,9 % | 3,86 | 47,8 / 6,2 % | 48,8 / 4,9 % | 4 |
+| 0,25 | 10 s | 192 | 98,8 % | 3,86 | 47,6 / 6,2 % | 48,7 / 4,9 % | 4 |
+| **0,35** | **3 s** | **408** | **96,3 %** | 3,79 | 48,4 / 6,6 % | **48,1 / 4,8 %** | **4** |
+| 0,25 | 3 s | 108 | 100 % | 3,89 | 45,6 / 6,0 % | 46,8 / 4,8 % | 4 |
+| sin unir | — | 0 | — | 3,93 | 44,5 / 6,0 % | 46,3 / 4,8 % | — |
+
+(Tabla completa en `outputs/reid/mcbyte/union.csv`.)
+
+**Aplicando el criterio:**
+1. Por debajo del 5 % de otro jugador quedan cuatro: tau 0,25 sin límite (48,8 %), 0,25 con 10 s (48,7 %),
+   0,35 con 3 s (48,1 %) y 0,25 con 3 s (46,8 %).
+2. La de más % bien es tau 0,25 sin límite, pero 0,25 con 10 s y 0,35 con 3 s están a menos de 1 punto: empate.
+3. Desempate, más uniones bien hechas: 0,35 con 3 s (393) frente a 203 y 190. **Gana tau 0,35, hasta 3 s:**
+   +1,8 puntos sobre "sin unir" (≥ 1 ✔) y mejor en los 4 partidos (≥ 3 ✔).
+
+**Lo que enseña:**
+- ✅ **Unir funciona, pero hay que ser exigente.** Con tau 0,35 y 3 s, el 96 % de las uniones son de la misma
+  persona. Al aflojar, las uniones malas crecen deprisa (72 % bien con tau 0,65).
+- ⚠️ **Hay un dilema claro, y lo resolvió el criterio fijado, no nosotros.** Uniendo mucho (tau 0,65) el jugador
+  tiene su posición correcta el 57 % del tiempo en vez del 46 %, pero la de otro jugador casi el 10 % en vez del
+  4,8 %. Para un análisis táctico preferimos callar a dar la posición de otro: por eso fijamos el 5 % antes.
+- ⚠️ **Los cambios de número apenas bajan** (3,93 → 3,79 por jugador): se une solo ~6 trozos por clip de los ~80
+  cortes que hay. La mayoría de cortes quedan sin unir porque la huella media no es lo bastante parecida para
+  el umbral exigente. Es el límite de la apariencia: compañeros con la misma camiseta se parecen demasiado (E15).
+- ℹ️ Unir también mejora el seguimiento "solo con el número" (44,5 → 48,4 %), que es lo que usan las métricas de
+  Alex y el informe de Pablo.
+
+**🔀 Decisión (D28): unir trozos con tau 0,35 y hueco máximo de 3 s**, justo después de la fase de huellas
+(`main.py`; se puede quitar con `--sin_unir`). `posiciones_todos.csv` guarda el número del tracker en
+`track_original` y `uniones.csv` dice qué se unió. Si en `--track_id` se da un número del vídeo de control que
+se ha unido con otro, el sistema lo traduce solo.
+
+**Resumen de los puntos 2 y 3:** seguir a un jugador pasa de **39,7 % a 48,1 %** del tiempo con la posición
+correcta (+8,4 puntos), con la misma proporción de posiciones de otro jugador (4,4 → 4,8 %), en 4 de 4 partidos.
 
 ### Plan hasta la presentación (17 de diciembre)
 
@@ -1324,13 +1366,14 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | D25 | OSNet deportes sin color, tau 0,719, recuperar hasta 0,5 s, confiar en el tracker (sustituye a D18c) | Sin límite de tiempo perdido (D18c); OSNet fútbol | Ajuste con 4 partidos y el criterio fijado: 39,7 % bien / 4,4 % otro; empate con OSNet fútbol → OSNet deportes | E15 |
 | D26 | Tracker McByte (compensa el movimiento de la cámara) en vez de ByteTrack | BoT-SORT, C-BIoU, OC-SORT, ByteTrack con más memoria | 68 clips de decidir con el criterio fijado: 44,8 % bien / 4,4 % otro (antes 39,7 / 4,4), mejor en 4 de 4 partidos; cambios de número 7,55 → 3,93 | E20 |
 | D27 | Seguidor con McByte: tau 0,562, recuperar hasta 2 s, confiar en el tracker (sustituye a D25 con McByte) | Las reglas de D25 (tau 0,719, 0,5 s); tau 0,625 con 0,5 s (más prudente) | Reajuste en decidir con el mismo criterio: 46,3 % bien / 4,8 % otro frente a 44,8 / 4,4 | E20 |
+| D28 | Unir trozos de cada jugador en todo el clip: tau 0,35, hueco ≤ 3 s | Unir más (tau 0,45-0,65: hasta 57 % bien pero 7-10 % de otro); no unir | Decidir, criterio fijado: 48,1 % bien / 4,8 % otro (antes 46,3 / 4,8), 96 % de uniones bien, 4 de 4 partidos | E21 |
 | D23 | Aparcar los dorsales; priorizar tracker (#16) y asociación global de trozos con reglas | Entrenar y evaluar ya el lector | Beneficio dudoso (dorsal poco visible, trozos cortos) y poco tiempo; el código queda listo con un criterio de aceptación fijado | E16 |
 
 ## 6. Lo que no hemos logrado (todavía)
 
 | Qué | Cifra | Por qué | Qué lo ataca |
 |---|---|---|---|
-| Seguir a un jugador todo el tiempo | Decidir (4 partidos): 46,3 % bien con McByte y el seguidor reajustado (al principio 39,7 %) | El tracker aún lo pierde ~4 veces en 30 s; más de la mitad del tiempo no damos posición | Asociación global de trozos (punto 3) |
+| Seguir a un jugador todo el tiempo | Decidir (4 partidos): 48,1 % bien (al principio 39,7 %) | Solo se unen ~6 de ~80 cortes por clip: la apariencia no distingue bien a compañeros con la misma camiseta | Dorsales (E16) u otra pista que no sea la apariencia |
 | Generalizar a todos los estadios | 2,2 m en el estadio con pista de atletismo (antes 4,4 m; el resto 0,9 m) | El modelo de puntos aún vio pocos estadios así | Más datos de otras ligas; usar también las líneas del campo |
 | Re-identificación en ese estadio | 40,4 % frente a 46,7 % del tracker solo | Causa abierta: no es la posición (E18); quizá la imagen o el tau | Dorsales (E16); estudiarlo sin usar el test |
 | Métrica oficial completa | GS-HOTA 11,1 (base 22,3) | No leemos dorsales | E16 |
@@ -1359,5 +1402,5 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Color del torso para los equipos | `python tools/comparar_color_equipos.py` | `outputs/color_equipos_por_*.csv` |
 | Comparar trackers | `python tools/comparar_trackers.py --detectar` · `--huellas` · (sin nada) | `outputs/trackers/` |
 | Unir trozos de cada jugador | `python tools/ajustar_union.py` | `outputs/reid/mcbyte/union*.csv` |
-| Pruebas automáticas | `python -m pytest -q tests` | 61 pruebas |
+| Pruebas automáticas | `python -m pytest -q tests` | 62 pruebas |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |

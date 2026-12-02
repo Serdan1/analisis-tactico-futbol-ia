@@ -351,7 +351,43 @@ def trackers():
     fig.savefig(SALIDA / "trackers.png", dpi=160); plt.close(fig); print("  ", SALIDA / "trackers.png")
 
 
+def union_trozos():
+    """tools/ajustar_union.py, 68 clips de decidir: seguidor bien frente a otro jugador según cuánto se une."""
+    # (tau, hueco, bien, otro, uniones bien %)
+    datos = [(0.65, "sin límite", 57.4, 9.6, 71.8), (0.55, "sin límite", 57.2, 8.4, 77.6),
+             (0.65, "10 s", 57.1, 10.3, 68.8), (0.55, "10 s", 56.8, 8.6, 76.1),
+             (0.45, "sin límite", 56.0, 7.1, 85.4), (0.45, "10 s", 55.3, 6.8, 85.1),
+             (0.35, "sin límite", 52.7, 5.3, 93.4), (0.35, "10 s", 52.2, 5.1, 94.1),
+             (0.65, "3 s", 49.4, 8.2, 66.5), (0.45, "3 s", 49.0, 5.3, 86.5), (0.55, "3 s", 49.0, 6.4, 75.6),
+             (0.25, "sin límite", 48.8, 4.9, 98.9), (0.25, "10 s", 48.7, 4.9, 98.8),
+             (0.35, "3 s", 48.1, 4.8, 96.3), (0.25, "3 s", 46.8, 4.8, 100.0)]
+    fig, ax = plt.subplots(figsize=(8, 4.2))
+    ax.axvspan(5, 11, color="#f6f6f6", zorder=0)
+    ax.axvline(5, color=ROJO, ls="--", lw=1)
+    ax.text(5.1, 58.6, "límite fijado: 5 % de otro jugador", fontsize=8, color=TEXTO2, va="top")
+    for tau, hueco, b, o, ub in datos:
+        elegido = (tau, hueco) == (0.35, "3 s")
+        ax.scatter(o, b, s=70 if elegido else 34, color=NARANJA if elegido else (AZUL if o < 5 else GRIS),
+                   edgecolor="white", linewidth=1.5, zorder=3)
+    etiquetas = {(0.35, "3 s"): ("tau 0,35, hasta 3 s (elegida)", (-150, -3)),
+                 (0.25, "sin límite"): ("tau 0,25, 10 s o sin límite", (-142, 2)),
+                 (0.25, "3 s"): ("tau 0,25, 3 s", (-72, -3)),
+                 (0.65, "sin límite"): ("tau 0,65, sin límite", (-40, 8))}
+    for tau, hueco, b, o, ub in datos:
+        if (tau, hueco) in etiquetas:
+            texto, desp = etiquetas[(tau, hueco)]
+            ax.annotate(texto, (o, b), xytext=desp, textcoords="offset points", fontsize=7.5, color=TEXTO)
+    ax.scatter(4.8, 46.3, s=60, marker="s", color=TEXTO, zorder=3)
+    ax.annotate("sin unir (antes)", (4.8, 46.3), xytext=(-82, -4), textcoords="offset points", fontsize=7.5, color=TEXTO)
+    ax.set_xlim(1.5, 10.8); ax.set_ylim(45, 59)
+    ax.set_xlabel("tiempo con la posición de OTRO jugador (%)")
+    ax.set_ylabel("tiempo con la posición correcta (%)")
+    ax.set_title("Unir más trozos sube los aciertos… y los errores · 68 clips de decidir")
+    ax.grid(True)
+    guardar(fig, "union_trozos.png")
+
+
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, color_equipos, medidas_campo, suavizado, trackers):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, color_equipos, medidas_campo, suavizado, trackers, union_trozos):
         f()

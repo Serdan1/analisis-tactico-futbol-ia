@@ -108,7 +108,23 @@ def fase_huellas(a, salida):
     np.save(salida / "embeddings.npy", embs)
     json.dump({"modelo": a.reid, "dim": int(embs.shape[1])},
               open(salida / "huellas.json", "w", encoding="utf-8"))
-    return dict(huellas=int(len(embs)), reid=a.reid)
+    res = dict(huellas=int(len(embs)), reid=a.reid)
+
+    # Unir los trozos de cada jugador en todo el clip (E21, D28): mismos índices de fila, solo cambia track_id
+    if not a.sin_unir:
+        from src.reid_modelos import huella_reid
+        from src.unir_trozos import unir_en_pipeline
+        antes = (todos.track_original if "track_original" in todos.columns else todos.track_id).nunique()
+        todos, uniones = unir_en_pipeline(todos, huella_reid(embs, a.reid), a.reid)
+        if uniones is None:
+            print(f"  Sin unir trozos: solo está ajustado para osnet_sportsmot (no para {a.reid})")
+        else:
+            todos.to_csv(salida / "posiciones_todos.csv", index=False)
+            uniones.to_csv(salida / "uniones.csv", index=False)
+            print(f"  Trozos unidos: {antes} números del tracker -> {todos.track_id.nunique()} "
+                  f"({len(uniones)} uniones; detalle en uniones.csv)")
+            res["uniones"] = int(len(uniones))
+    return res
 
 
 def modelo_de_huellas(salida) -> str:
@@ -178,6 +194,11 @@ def fase_jugador(a, salida):
         except ValueError:
             raise ErrorPipeline("No has elegido ningún jugador. Lo anterior está guardado: repite solo este paso con\n"
                                 f"  python main.py --video {a.video} --clic --desde jugador")
+    if "track_original" in todos.columns and track_id not in set(todos.track_id) \
+            and track_id in set(todos.track_original):
+        unido = int(todos[todos.track_original == track_id].track_id.iloc[0])
+        print(f"  El número {track_id} del vídeo de control se ha unido con otros trozos del mismo jugador: es el {unido}")
+        track_id = unido
     propio = todos[(todos.track_id == track_id) & (todos.frame >= (a.frame_inicio or 0))]
     print(f"  Jugador elegido: {track_id}")
     if propio.empty:
@@ -318,6 +339,8 @@ def main(argv=None):
                     choices=["bytetrack", "bytetrack_90", "ocsort", "botsort", "cbiou", "mcbyte"],
                     help="tracker de la fase vídeo. Por defecto McByte (compensa el movimiento de la cámara): "
                          "elegido en 4 partidos (docs/bitacora.md, E20, D26)")
+    ap.add_argument("--sin_unir", action="store_true",
+                    help="no unir los trozos de cada jugador tras las huellas (E21, D28)")
     ap.add_argument("--device", default=None, help="cuda o cpu (por defecto, cuda si hay GPU)")
     ap.add_argument("--silencio", action="store_true", help="menos mensajes de progreso")
     a = ap.parse_args(argv)

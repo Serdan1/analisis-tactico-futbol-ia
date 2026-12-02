@@ -56,3 +56,15 @@ def test_no_une_huellas_distintas():
     out, _ = unir_trozos(todos, embs, tau=0.5, max_hueco_s=5)
     ids = out.groupby("track_original").track_id.first()
     assert ids[1] != ids[3] and ids[2] == ids[4]
+
+
+def test_en_el_sistema_no_une_dos_veces_y_respeta_el_modelo():
+    from src.unir_trozos import unir_en_pipeline
+    todos, embs = _escena()
+    todos["t_s"] = todos.frame / 25
+    una, u1 = unir_en_pipeline(todos, embs, "osnet_sportsmot")
+    dos, u2 = unir_en_pipeline(una, embs, "osnet_sportsmot")      # repetir la fase
+    assert len(u1) == len(u2) and (una.track_id == dos.track_id).all()
+    assert (dos.track_original == todos.track_id).all()
+    nada, u = unir_en_pipeline(una, embs, "resnet18")
+    assert u is None and (nada.track_id == todos.track_id).all()

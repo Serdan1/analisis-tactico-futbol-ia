@@ -23,6 +23,9 @@ import numpy as np
 import pandas as pd
 
 VEL_MAX_MS, MARGEN_M, SIN_POSICION_MAX_S = 10.0, 3.0, 1.0
+# Elegido en E21 (D28) con los 68 clips de decidir, McByte y huellas OSNet deportes, con el criterio fijado antes.
+# Solo vale para esas huellas: con otro modelo de re-ID las distancias tienen otra escala y no se une.
+UNION = {"osnet_sportsmot": dict(tau=0.35, max_hueco_s=3.0)}
 
 
 def _clase(todos: pd.DataFrame) -> pd.Series:
@@ -66,6 +69,21 @@ def _posible(a, b, fps: float, max_hueco_s: float | None) -> bool:
         return hueco <= SIN_POSICION_MAX_S
     t = max(b.f_ini_v - a.f_fin_v, 1) / fps
     return float(np.hypot(b.x_ini - a.x_fin, b.y_ini - a.y_fin)) <= VEL_MAX_MS * t + MARGEN_M
+
+
+def unir_en_pipeline(todos: pd.DataFrame, embs_reid: np.ndarray, modelo: str):
+    """Para main.py: une con las reglas de D28 partiendo SIEMPRE de los números del tracker.
+
+    Devuelve (todos, uniones) o (todos sin tocar, None) si no hay reglas para ese modelo.
+    Repetir la fase no une dos veces: si ya hay track_original, se vuelve a él antes.
+    """
+    t = todos.copy()
+    if "track_original" in t.columns:
+        t["track_id"] = t.pop("track_original")
+    if modelo not in UNION:
+        return t, None
+    fps = float(t.frame.max() / t.t_s.max()) if "t_s" in t.columns and t.t_s.max() > 0 else 25.0
+    return unir_trozos(t, embs_reid, fps=fps, **UNION[modelo])
 
 
 def unir_trozos(todos: pd.DataFrame, embs: np.ndarray, tau: float, max_hueco_s: float | None = 10.0,
