@@ -636,7 +636,32 @@ validación (`tools/ajustar_seguidor.py`) se prueban, con la verdad de SoccerNet
 Se elige la configuración con más tiempo bien y menos de un 5 % de otro jugador (criterio fijado antes de ver los
 resultados, para no elegir a la carta).
 
-**Resultado del ajuste** (`python tools/ajustar_seguidor.py`, 24 combinaciones, 10 clips de validación):
+**Prueba 2 repetida con 4 partidos** (`comparar_reid.py --conjunto decidir --seguimiento`, 68 clips, color `hs`,
+tau de la prueba 1 con 4 partidos; media de clips):
+
+| Variante · modo | Bien | De otro jugador | Precisión |
+|---|---|---|---|
+| Solo el número del tracker | 35,5 % | 3,8 % | 90 % |
+| ResNet + color · normal | 34,1 % | 28,2 % | 55 % |
+| OSNet deportes · normal | **41,0 %** | 10,0 % | 80 % |
+| OSNet fútbol · normal | 39,7 % | 8,7 % | 82 % |
+| OSNet deportes · prudente | 31,7 % | **1,3 %** | **96 %** |
+| OSNet fútbol · prudente | 30,4 % | 1,5 % | 95 % |
+| ResNet + color · prudente | 31,9 % | 4,0 % | 89 % |
+
+- ✅ Las OSNet siguen siendo mucho mejores que la ResNet: en modo normal, un 9-10 % de otro jugador frente a un 28 %.
+- ❌ **El modo normal ya no cumple el criterio con 4 partidos**: da la posición de otro jugador un 9-10 % del tiempo
+  (con el partido 7 solo era un 4,5 %). La decisión D18c, tomada con un partido, no se sostiene.
+- ⚠️ **El modo prudente se equivoca menos que el tracker solo (1,3 % frente a 3,8 %) pero sigue menos tiempo**
+  (31,7 % frente a 35,5 %). Entre los dos extremos tiene que haber un punto mejor: es lo que busca el ajuste.
+- ⚠️ **OSNet deportes y OSNet fútbol quedan prácticamente empatadas.** Como no sabemos si OSNet fútbol vio estos
+  partidos al entrenarse, a igualdad se preferirá OSNet deportes.
+- Equipos: 97,2 % de media en los 4 partidos con el color nuevo.
+
+**Siguiente:** repetir el ajuste del seguidor con los 4 partidos y para las dos OSNet, con el mismo criterio fijado
+(más tiempo bien con menos de un 5 % de otro jugador; a igualdad, OSNet deportes).
+
+**Resultado del ajuste con el partido 7** (`python tools/ajustar_seguidor.py`, 24 combinaciones, 10 clips de validación):
 
 ![Ajuste del seguidor](figuras/ajuste_seguidor.png)
 
