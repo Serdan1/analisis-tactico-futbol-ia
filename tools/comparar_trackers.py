@@ -5,6 +5,9 @@ Tres pasos; cada uno reutiliza lo que ya está hecho, así que se puede parar y 
     python tools/comparar_trackers.py --detectar     # 1. GPU: YOLO + homografía de cada clip (~3-4 h)
     python tools/comparar_trackers.py --huellas      # 2. GPU: huella OSNet de cada detección (~30 min)
     python tools/comparar_trackers.py                # 3. CPU: cada tracker sobre las mismas detecciones
+    python tools/comparar_trackers.py --exportar mcbyte
+        # posiciones y huellas con ese tracker en outputs/reid/mcbyte/, para reajustar el seguidor con
+        # tools/ajustar_seguidor.py --conjunto decidir --etiqueta mcbyte --modelo osnet_sportsmot
 
 Por qué así: YOLO es lo lento. Se pasa una vez, se guardan las cajas ANTES del tracker
 (detecciones.npz) y luego cada tracker se prueba sobre exactamente las mismas cajas, la misma
@@ -75,6 +78,25 @@ def huellas(clips, device):
         print(f"  [{k}/{len(clips)}] {clip}: {len(det)} huellas", flush=True)
 
 
+def exportar(clips, nombre):
+    """posiciones_todos.csv + embeddings.npy con ese tracker, con el formato de comparar_reid.py --seguimiento."""
+    for k, clip in enumerate(clips, 1):
+        c = SALIDA / clip
+        if not (c / "huellas_det.npy").exists():
+            continue
+        dest = Path("outputs/reid") / nombre / MODELO_REID / clip
+        dest.mkdir(parents=True, exist_ok=True)
+        todos = rehacer_seguimiento(cargar_cache(c / "detecciones.npz"), nombre,
+                                    video=ORIGEN / clip / "img1" if nombre in NECESITAN_FOTOGRAMAS else None)
+        h = np.load(c / "huellas_det.npy")
+        embs = np.zeros((len(todos), h.shape[1] + 128), h.dtype)   # + 128 de color vacío: huella_reid lo quita
+        ok = todos.i_det.to_numpy() >= 0
+        embs[ok, :h.shape[1]] = h[todos.i_det.to_numpy()[ok]]
+        todos.drop(columns="i_det").to_csv(dest / "posiciones_todos.csv", index=False)
+        np.save(dest / "embeddings.npy", embs)
+        print(f"  [{k}/{len(clips)}] {clip}", flush=True)
+
+
 def un_clip(clip: str, nombres) -> list[dict]:
     """Todos los trackers en un clip (en un proceso aparte)."""
     from src.reid_modelos import reglas_seguidor
@@ -125,6 +147,8 @@ def main():
                     choices=["decidir", "test_independiente", "validation", "test"])
     ap.add_argument("--detectar", action="store_true", help="paso 1: YOLO + homografía (GPU)")
     ap.add_argument("--huellas", action="store_true", help="paso 2: huellas OSNet de cada detección (GPU)")
+    ap.add_argument("--exportar", choices=list(TRACKERS),
+                    help="guardar posiciones y huellas con ese tracker en outputs/reid/<tracker>/ (para ajustar_seguidor)")
     ap.add_argument("--trackers", nargs="+", default=list(TRACKERS), choices=list(TRACKERS))
     ap.add_argument("--modelo_campo", default="models/puntos_congelado.pt",
                     help="v1 a propósito: no ha visto ningún partido de 'decidir'")
@@ -138,6 +162,8 @@ def main():
         detectar(clips, a.modelo_campo, a.device); return 0
     if a.huellas:
         huellas(clips, a.device); return 0
+    if a.exportar:
+        exportar(clips, a.exportar); return 0
 
     listos = [c for c in clips if (SALIDA / c / "huellas_det.npy").exists()]
     if len(listos) < len(clips):

@@ -1032,6 +1032,11 @@ tracker queda cerca pero por debajo, se puede reajustar el seguidor con él y vo
 **🔀 Decisión (D26): McByte pasa a ser el tracker por defecto** (`main.py --tracker`, por defecto `mcbyte`).
 Necesita la imagen de cada fotograma para medir el movimiento de la cámara; `procesar_video` ya se la pasa.
 
+**Siguiente: reajustar el seguidor con McByte.** Como las reglas de D25 se eligieron con ByteTrack, se repite el
+mismo ajuste (`ajustar_seguidor.py`, mismas 24 combinaciones, mismos 68 clips) con las posiciones de McByte.
+Criterio fijado antes, el mismo de D25: más % bien con menos de un 5 % de otro jugador; las reglas solo cambian si
+le sacan **al menos 1 punto** a las actuales con McByte (44,8 %).
+
 ### Plan hasta la presentación (17 de diciembre)
 
 ```mermaid
