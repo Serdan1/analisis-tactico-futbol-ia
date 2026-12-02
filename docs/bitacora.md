@@ -1037,6 +1037,32 @@ mismo ajuste (`ajustar_seguidor.py`, mismas 24 combinaciones, mismos 68 clips) c
 Criterio fijado antes, el mismo de D25: más % bien con menos de un 5 % de otro jugador; las reglas solo cambian si
 le sacan **al menos 1 punto** a las actuales con McByte (44,8 %).
 
+**Resultado del reajuste** (68 clips, 24 combinaciones; las mejores con menos de un 5 % de otro):
+
+| tau | Recuperar hasta | Confiar en el tracker | Bien | Otro | Precisión |
+|---|---|---|---|---|---|
+| **0,562** | **2 s** | **sí** | **46,3 %** | **4,8 %** | 90,7 % |
+| 0,719 | 0,5 s | sí | 44,8 % | 4,4 % | 91,0 % (las de D25) |
+| 0,625 | 0,5 s | sí | 44,1 % | 3,5 % | 92,6 % |
+| 0,562 | 0,5 s | sí | 42,9 % | 3,3 % | 92,8 % |
+| McByte solo | — | — | 44,5 % | 6,0 % | 88,1 % |
+
+**Aplicando el criterio:** la primera le saca 1,5 puntos a las reglas de D25 (≥ 1 ✔) con menos de un 5 % de otro ✔.
+
+**Lo que enseña:**
+- ✅ **Con un tracker mejor, la re-ID puede ser más exigente y a la vez más paciente.** El tau baja (0,719 → 0,562:
+  solo acepta huellas muy parecidas) y el tiempo que se espera a un jugador perdido sube (0,5 → 2 s). Tiene sentido:
+  McByte ya resuelve las pérdidas fáciles, y las que quedan solo se pueden empalmar con seguridad si el parecido es
+  muy alto.
+- ✅ **La re-ID vuelve a aportar:** +1,8 puntos sobre McByte solo y 1,2 puntos menos de posiciones de otro jugador.
+- ⚠️ **Está cerca del límite del 5 %** (4,8 %). Si se prefiere prudencia, tau 0,625 con 0,5 s da 44,1 % con solo un
+  3,5 % de otro. El criterio fijado elige la primera y la seguimos, pero lo dejamos escrito.
+
+**🔀 Decisión (D27): reglas del seguidor con McByte: tau 0,562, recuperar hasta 2 s, confiar en el tracker.**
+
+**Resumen del punto 2 del plan:** seguir a un jugador pasa de **39,7 % a 46,3 %** del tiempo con la posición
+correcta (+6,6 puntos), con la misma proporción de errores (~4,5 %) y la mitad de cambios de número.
+
 ### Plan hasta la presentación (17 de diciembre)
 
 ```mermaid
@@ -1250,13 +1276,14 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | D24 | Color del torso solo con tono y saturación (`hs`) | HSV con brillo; corrección de luz con el césped | Peor partido de decidir: 92,5 % frente a 86,2 % y 81,7 %; la corrección de luz rompía dos partidos | E19, `color_equipos.png` |
 | D25 | OSNet deportes sin color, tau 0,719, recuperar hasta 0,5 s, confiar en el tracker (sustituye a D18c) | Sin límite de tiempo perdido (D18c); OSNet fútbol | Ajuste con 4 partidos y el criterio fijado: 39,7 % bien / 4,4 % otro; empate con OSNet fútbol → OSNet deportes | E15 |
 | D26 | Tracker McByte (compensa el movimiento de la cámara) en vez de ByteTrack | BoT-SORT, C-BIoU, OC-SORT, ByteTrack con más memoria | 68 clips de decidir con el criterio fijado: 44,8 % bien / 4,4 % otro (antes 39,7 / 4,4), mejor en 4 de 4 partidos; cambios de número 7,55 → 3,93 | E20 |
+| D27 | Seguidor con McByte: tau 0,562, recuperar hasta 2 s, confiar en el tracker (sustituye a D25 con McByte) | Las reglas de D25 (tau 0,719, 0,5 s); tau 0,625 con 0,5 s (más prudente) | Reajuste en decidir con el mismo criterio: 46,3 % bien / 4,8 % otro frente a 44,8 / 4,4 | E20 |
 | D23 | Aparcar los dorsales; priorizar tracker (#16) y asociación global de trozos con reglas | Entrenar y evaluar ya el lector | Beneficio dudoso (dorsal poco visible, trozos cortos) y poco tiempo; el código queda listo con un criterio de aceptación fijado | E16 |
 
 ## 6. Lo que no hemos logrado (todavía)
 
 | Qué | Cifra | Por qué | Qué lo ataca |
 |---|---|---|---|
-| Seguir a un jugador todo el tiempo | Decidir (4 partidos): 44,8 % bien con McByte (antes 39,7 % con ByteTrack) | El tracker aún lo pierde ~4 veces en 30 s y la re-ID casi no recupera esas pérdidas | Asociación global de trozos (punto 3); reajustar el seguidor con McByte |
+| Seguir a un jugador todo el tiempo | Decidir (4 partidos): 46,3 % bien con McByte y el seguidor reajustado (al principio 39,7 %) | El tracker aún lo pierde ~4 veces en 30 s; más de la mitad del tiempo no damos posición | Asociación global de trozos (punto 3) |
 | Generalizar a todos los estadios | 2,2 m en el estadio con pista de atletismo (antes 4,4 m; el resto 0,9 m) | El modelo de puntos aún vio pocos estadios así | Más datos de otras ligas; usar también las líneas del campo |
 | Re-identificación en ese estadio | 40,4 % frente a 46,7 % del tracker solo | Causa abierta: no es la posición (E18); quizá la imagen o el tau | Dorsales (E16); estudiarlo sin usar el test |
 | Métrica oficial completa | GS-HOTA 11,1 (base 22,3) | No leemos dorsales | E16 |

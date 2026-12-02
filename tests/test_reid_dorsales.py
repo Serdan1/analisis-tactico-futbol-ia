@@ -119,7 +119,7 @@ def test_variante_color_y_tau(tmp_path, monkeypatch):
     assert R.tau_de("osnet_msmt17") == 0.637             # sin ajustar: el calibrado de su variante (con color)
     assert R.tau_de("dinov2") is None and R.tau_de("resnet18") == 0.80
     reglas = R.reglas_seguidor("osnet_sportsmot")
-    assert reglas["tau"] == 0.719 and reglas["max_hueco_s"] == 0.5 and reglas["confiar_tracker"]
+    assert reglas["tau"] == 0.562 and reglas["max_hueco_s"] == 2.0 and reglas["confiar_tracker"]   # D27
 
 
 def test_conjuntos_separados_por_partido(tmp_path):

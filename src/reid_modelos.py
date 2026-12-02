@@ -64,19 +64,20 @@ RUTA_TAUS = "models/tau_reid.json"
 # tau con que SIGUE el seguidor (ajustado con tools/ajustar_seguidor.py en los 4 partidos de decidir;
 # no es el de la prueba 1, que calibra "reconocer entre compañeros").
 TAU_CONOCIDOS = {"resnet18+color": TAU_RESNET,    # FAR/FRR en 2e57b9_0 (notebook 09)
-                 "osnet_sportsmot": 0.719,        # 1,15 x 0,625 (prueba 1, 4 partidos)
+                 "osnet_sportsmot": 0.562,        # 0,9 x 0,625, con McByte (D27); con ByteTrack era 0,719
                  "osnet_soccernet": 0.621}        # 1,15 x 0,540
 
 # Reglas del seguidor para cada modelo, elegidas con el seguidor entero en los 4 partidos de decidir
 # (tools/ajustar_seguidor.py, 68 clips). Criterio fijado ANTES de ver los resultados: el que más tiempo
 # sigue bien al jugador con menos de un 5 % de posiciones de otro jugador; a igualdad, OSNet deportes.
 # - resnet18: prudente (E10). Su huella no separa compañeros: mejor no recuperar tras 0,5 s.
-# - osnet_sportsmot (elegido): tau 0,719, recupera hasta 0,5 s perdido, confía en el tracker
-#   -> 39,7 % bien, 4,4 % de otro (solo el tracker: 36,1 % / 3,8 %).
+# - osnet_sportsmot (elegido), con el tracker McByte (D27): tau 0,562, recupera hasta 2 s perdido, confía en el
+#   tracker -> 46,3 % bien, 4,8 % de otro (McByte solo: 44,5 % / 6,0 %).
+#   Con ByteTrack (D25) eran tau 0,719 y 0,5 s -> 39,7 % / 4,4 %. Si se usa --tracker bytetrack, esas eran sus reglas.
 # - osnet_soccernet: lo mismo con tau 0,621 -> 39,4 % / 4,6 % (empate; no sabemos con qué partidos se entrenó).
 # Con el partido 7 solo había salido "sin límite de tiempo perdido"; con 4 partidos daba un 9-10 % de otro.
 SEGUIDOR = {"resnet18": dict(max_hueco_s=0.5, confiar_tracker=False),
-            "osnet_sportsmot": dict(max_hueco_s=0.5, confiar_tracker=True),
+            "osnet_sportsmot": dict(max_hueco_s=2.0, confiar_tracker=True),
             "osnet_soccernet": dict(max_hueco_s=0.5, confiar_tracker=True)}
 SEGUIDOR_POR_DEFECTO = dict(max_hueco_s=0.5, confiar_tracker=False)
 
