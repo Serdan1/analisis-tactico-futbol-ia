@@ -37,6 +37,7 @@
    - [E17 · Vídeos largos de televisión](#e17--vídeos-largos-de-televisión)
    - [E18 · Más estadios para el modelo de puntos](#e18--más-estadios-para-el-modelo-de-puntos)
    - [E19 · Equipos con sol y sombra](#e19--equipos-con-sol-y-sombra)
+   - [E20 · Probar otros trackers (#16)](#e20--probar-otros-trackers-16)
 4. [Metodología: cómo evitamos engañarnos](#4-metodología-cómo-evitamos-engañarnos)
 5. [Registro de decisiones](#5-registro-de-decisiones)
 6. [Lo que no hemos logrado (todavía)](#6-lo-que-no-hemos-logrado-todavía)
@@ -951,6 +952,54 @@ entera; criterio fijado antes: **mejor acierto en el peor partido**, a igualdad 
 puntos de Roboflow, y `main.py` reutilizó esas posiciones (por eso salen 7,6 m de error). Las herramientas de
 comparación usan para esos clips las posiciones del modelo de E9 (`outputs/puntos_congelado_mi4`).
 
+### E20 · Probar otros trackers (#16)
+
+**Por qué.** El seguidor con re-ID (D25) solo gana 3,6 puntos al tracker solo (39,7 % frente a 36,1 %), y la causa
+de fondo es el tracker: en "decidir" cada jugador cambia de número unas 8 veces en 30 s. La re-ID solo se atreve a
+empalmar huecos cortos; si el tracker perdiera menos a los jugadores, todo lo de después mejoraría a la vez.
+
+**Qué probamos.** La librería `trackers` (la misma de ByteTrack) trae otros algoritmos. Todos con el mismo umbral
+para crear un track (0,25) y los mismos 3 fotogramas para confirmarlo, para que solo cambie el algoritmo:
+
+| Tracker | Idea | Por qué podría ayudar en fútbol |
+|---|---|---|
+| `bytetrack` | El actual: recuerda a un perdido ~1,2 s | Referencia |
+| `bytetrack_90` | El mismo recordando ~3,6 s | Muchos huecos son jugadores tapados 1-3 s |
+| `ocsort` | Corrige la predicción del movimiento tras una oclusión | Cruces entre jugadores |
+| `botsort` | Compensa el movimiento de la cámara | La cámara de televisión gira y hace zoom sin parar |
+| `cbiou` | Cajas "ampliadas" para movimientos rápidos | Pensado para deportes (SportsMOT) |
+| `mcbyte` | ByteTrack con compensación de cámara | Lo mismo que BoT-SORT con la base de ByteTrack |
+
+**Cómo, sin hacer trampa y sin repetir YOLO cada vez.** `procesar_video` guarda ahora las cajas de YOLO **antes**
+del tracker y la homografía de cada fotograma (`detecciones.npz`, `src/trackers_mot.py`). Cada tracker se repite
+sobre esas mismas cajas, la misma homografía y las mismas huellas OSNet (calculadas una vez por detección).
+
+```mermaid
+flowchart LR
+    V["68 clips de decidir"] --> Y["YOLO + homografía<br/>(una vez, GPU)"]
+    Y --> C[("detecciones.npz<br/>cajas antes del tracker")]
+    C --> R["huella OSNet<br/>de cada caja (una vez)"]
+    C --> T1["bytetrack"] & T2["bytetrack_90"] & T3["ocsort"] & T4["botsort"] & T5["cbiou"] & T6["mcbyte"]
+    T1 & T2 & T3 & T4 & T5 & T6 --> E["mismo seguidor (D25)<br/>misma verdad de SoccerNet"]
+    R --> E
+    E --> M["% bien, % otro,<br/>cambios por jugador,<br/>por partido"]
+```
+
+Modelo de puntos **v1** a propósito: el v2 se entrenó con el split validation, que son 3 de los 4 partidos de
+decidir. Con v1 ningún partido de decidir se vio al entrenar.
+
+**Criterio fijado ANTES de ver resultados** (conjunto decidir, 4 partidos):
+1. Se mide el seguidor completo con las reglas de D25 (lo que de verdad usa el sistema), no solo el tracker.
+2. Solo cuentan los trackers con **menos de un 5 % de posiciones de otro jugador**.
+3. Gana el de más **% bien**, pero solo sustituye a ByteTrack si le saca **al menos 1 punto** y es mejor en
+   **al menos 3 de los 4 partidos**. Si no, se queda ByteTrack (más simple y ya conocido).
+4. A igualdad (menos de 1 punto entre dos), el de menos cambios de número por jugador.
+
+Aviso honesto: las reglas del seguidor (D25) se ajustaron con ByteTrack, lo que le da una pequeña ventaja. Si un
+tracker queda cerca pero por debajo, se puede reajustar el seguidor con él y volver a comparar en decidir.
+
+**Resultados.** Pendiente (`tools/comparar_trackers.py`).
+
 ### Plan hasta la presentación (17 de diciembre)
 
 ```mermaid
@@ -1196,5 +1245,6 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Partidos de cada conjunto e intervalos de confianza | `python tools/comprobar_metodologia.py` | `outputs/metodologia_*.csv` |
 | Curvas de entrenamiento | `runs/puntos/<modelo>/results.csv` (copiadas en `docs/datos/`) | `figuras/curvas_entrenamiento.png` |
 | Color del torso para los equipos | `python tools/comparar_color_equipos.py` | `outputs/color_equipos_por_*.csv` |
-| Pruebas automáticas | `python -m pytest -q tests` | 48 pruebas |
+| Comparar trackers | `python tools/comparar_trackers.py --detectar` · `--huellas` · (sin nada) | `outputs/trackers/` |
+| Pruebas automáticas | `python -m pytest -q tests` | 55 pruebas |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |

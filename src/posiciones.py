@@ -54,12 +54,14 @@ def puntos_campo(modelo_campo, frame, device):
 def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ransac=True,
                    max_frames=None, paso=1, video_control=None, progreso=True, modo_demo=False,
                    inicio=0, modelo_campo=None, min_inliers=4,
-                   largo_m=LARGO_M, ancho_m=ANCHO_M):
+                   largo_m=LARGO_M, ancho_m=ANCHO_M, guardar_detecciones=None):
     """Recorre el vídeo y devuelve dos DataFrames: posiciones de todos y diagnóstico de H.
 
     modo_demo=True reproduce la demo de Roboflow (todos los puntos, sin RANSAC
     y sin descartar homografías malas), para comparar en la memoria.
     largo_m, ancho_m: medidas reales del campo (las áreas son siempre reglamentarias).
+    guardar_detecciones: ruta .npz para guardar las cajas de YOLO (antes del tracker) y la homografía de
+    cada fotograma, para probar otros trackers sin volver a pasar YOLO (src/trackers_mot.py).
     """
     error_max_cm = 150.0
     if modo_demo:
@@ -80,6 +82,10 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
     from .planos import DetectorCortes
     cortes = DetectorCortes()
     plano, desfase, max_id = 0, 0, -1     # números de track únicos en todo el vídeo aunque se reinicie
+    cache = None
+    if guardar_detecciones:
+        from .trackers_mot import CacheDetecciones
+        cache = CacheDetecciones()
 
     escritor = None
     if video_control:
@@ -115,6 +121,8 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
         r = modelo_jug(frame, imgsz=imgsz, device=device, verbose=False)[0]
         det = sv.Detections.from_ultralytics(r)
         det = det[det.class_id != 0]
+        if cache is not None:
+            cache.anadir(n_frame, det, res.H if res.valida else None, plano)
         det = tracker.update(det)
         det = det[det.tracker_id != -1]
         if len(det):
@@ -148,6 +156,8 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
 
     if escritor is not None:
         escritor.release()
+    if cache is not None:
+        cache.guardar(guardar_detecciones, fps / paso, largo_m, ancho_m)
     todos, diag = pd.DataFrame(filas), pd.DataFrame(diag)
     if len(diag):
         from .planos import clasificar_planos, quitar_planos_no_tacticos

@@ -77,7 +77,8 @@ def fase_video(a, salida):
     print(f"  Campo de {largo:g} x {ancho:g} m" + ("" if a.campo else " (por defecto; cámbialo con --campo LARGOxANCHO)"))
     todos, diag = procesar_video(a.video, device=a.device, progreso=not a.silencio,
                                  modelo_campo=a.modelo_campo, min_inliers=a.min_inliers,
-                                 largo_m=largo, ancho_m=ancho)
+                                 largo_m=largo, ancho_m=ancho,
+                                 guardar_detecciones=salida / "detecciones.npz")
     if todos.empty:
         raise ErrorPipeline("No se ha detectado ningún jugador en el vídeo.")
     todos.to_csv(salida / "posiciones_todos.csv", index=False)
