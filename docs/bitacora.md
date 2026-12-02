@@ -107,7 +107,7 @@ flowchart TB
     H --> I["E11 · Test final + métrica oficial<br/>⚠️ 1,4 m / 4,4 m otro estadio"]
     I --> J["E12-E13 · Medidas del campo<br/>e integración con Alex y Pablo"]
     J --> K["E14 · ¿Qué demo?<br/>vídeo largo → hace falta más"]
-    K --> L["E15 · OSNet (profesor) ✅ 49 % → 87,5 %<br/>test final: 38,0 % bien, 3,9 % otro<br/>(antes 35,3 % / 6,0 %)"]
+    K --> L["E15 · OSNet (profesor) ✅<br/>4 partidos: 44 % → 72-77 % entre compañeros<br/>seguidor: 39,7 % bien, 4,4 % otro"]
     K --> M["E16 · Dorsales ⏸️ aparcado"]
     K --> N["E17 · Vídeos largos ⏳"]
     K --> O["E18 · Más estadios ✅<br/>0,80 m validación<br/>2,22 m otro estadio"]
@@ -658,10 +658,38 @@ tau de la prueba 1 con 4 partidos; media de clips):
   partidos al entrenarse, a igualdad se preferirá OSNet deportes.
 - Equipos: 97,2 % de media en los 4 partidos con el color nuevo.
 
-**Siguiente:** repetir el ajuste del seguidor con los 4 partidos y para las dos OSNet, con el mismo criterio fijado
-(más tiempo bien con menos de un 5 % de otro jugador; a igualdad, OSNet deportes).
+**Ajuste del seguidor con 4 partidos** (`ajustar_seguidor.py --conjunto decidir --etiqueta decidir --modelo
+osnet_sportsmot osnet_soccernet`; 24 combinaciones × 68 clips, repartidos entre 10 núcleos, ~45 min por modelo;
+porcentajes sobre todos los fotogramas juntos):
 
-**Resultado del ajuste con el partido 7** (`python tools/ajustar_seguidor.py`, 24 combinaciones, 10 clips de validación):
+| Configuración | Bien | De otro | Precisión |
+|---|---|---|---|
+| **OSNet deportes: tau 0,719, recupera hasta 0,5 s, confía en el tracker** | **39,7 %** | **4,4 %** | **90,0 %** |
+| OSNet fútbol: tau 0,621, recupera hasta 0,5 s, confía en el tracker | 39,4 % | 4,6 % | 89,5 % |
+| OSNet deportes: tau 0,625, 0,5 s, confía (la más segura de las buenas) | 39,1 % | 3,4 % | 92,0 % |
+| OSNet deportes: tau 0,562, sin límite, sin confiar | 35,6 % | 4,9 % | 88,0 % |
+| Solo el número del tracker | 36,1 % | 3,8 % | 90,5 % |
+
+**Lo que enseña:**
+- ✅ **Con 4 partidos gana otra combinación**: recuperar al jugador solo si lleva perdido menos de 0,5 s y **confiar
+  en el tracker** cuando nadie está cerca. Con el partido 7 solo había ganado "sin límite y sin confiar" (D18c),
+  que con 4 partidos se equivoca de jugador un 9-10 % del tiempo.
+- ⚠️ **La mejora sobre el tracker solo es modesta**: +3,6 puntos de tiempo bien (39,7 % frente a 36,1 %) con la misma
+  precisión (90 %). El tracker ya acierta bastante cuando ve al jugador; la re-identificación aporta sobre todo
+  en cruces y oclusiones cortas. Seguir al jugador mucho más tiempo necesita otra cosa: un tracker que no lo pierda
+  tanto (#16) o unir trozos de trayectoria con reglas (asociación global).
+- ⚠️ OSNet deportes y OSNet fútbol empatan (0,3 puntos): por el criterio fijado, OSNet deportes, que además no corre
+  el riesgo de haber visto estos partidos al entrenarse.
+- ⚠️ La configuración elegida está cerca del límite del 5 %. Si se quisiera más margen, la de tau 0,625 da 39,1 % con
+  solo un 3,4 % de otro jugador. Se respeta el criterio fijado y se anota la alternativa.
+
+**🔀 Decisión (D25): OSNet deportes sin color, tau 0,719, recuperar hasta 0,5 s, confiar en el tracker.** Pasa a ser
+lo de por defecto en `main.py` (`--reid osnet_sportsmot`; reglas en `SEGUIDOR` y `TAU_CONOCIDOS` de
+`src/reid_modelos.py`). Sustituye a D18c. Se medirá una sola vez en el test independiente (partidos 8 y 11).
+
+**Ajuste anterior, solo con el partido 7** (se conserva como registro de por qué no basta un partido):
+
+Resultado (`python tools/ajustar_seguidor.py`, 24 combinaciones, 10 clips del partido 7):
 
 ![Ajuste del seguidor](figuras/ajuste_seguidor.png)
 
@@ -1134,13 +1162,14 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | D21b | El modelo con más estadios pasa a ser el de por defecto | Mantener el de E9 | Validación: 1,18 → 0,80 m (9 de 10 clips); test, otro estadio: 4,44 → 2,22 m | `mas_estadios.png` |
 | D22 | Separar por partido: decidir con 4 partidos (validation + partido 7) y medir una vez con los partidos 8 y 11 | Seguir con la división por clips | La validación era 1 solo partido y 6 clips del test eran de ese partido | Sección 4.5 |
 | D24 | Color del torso solo con tono y saturación (`hs`) | HSV con brillo; corrección de luz con el césped | Peor partido de decidir: 92,5 % frente a 86,2 % y 81,7 %; la corrección de luz rompía dos partidos | E19, `color_equipos.png` |
+| D25 | OSNet deportes sin color, tau 0,719, recuperar hasta 0,5 s, confiar en el tracker (sustituye a D18c) | Sin límite de tiempo perdido (D18c); OSNet fútbol | Ajuste con 4 partidos y el criterio fijado: 39,7 % bien / 4,4 % otro; empate con OSNet fútbol → OSNet deportes | E15 |
 | D23 | Aparcar los dorsales; priorizar tracker (#16) y asociación global de trozos con reglas | Entrenar y evaluar ya el lector | Beneficio dudoso (dorsal poco visible, trozos cortos) y poco tiempo; el código queda listo con un criterio de aceptación fijado | E16 |
 
 ## 6. Lo que no hemos logrado (todavía)
 
 | Qué | Cifra | Por qué | Qué lo ataca |
 |---|---|---|---|
-| Seguir a un jugador todo el tiempo | Test final: 38,0 % bien con OSNet (35,3 % antes); 38,8 % en estadios parecidos | El tracker lo pierde; la huella no separaba compañeros; en estadios nuevos, la posición falla | E15 (OSNet), E16 (dorsales), E18 |
+| Seguir a un jugador todo el tiempo | Decidir (4 partidos): 39,7 % bien frente a 36,1 % del tracker solo | El tracker lo pierde ~8 veces en 30 s; la re-ID solo recupera pérdidas cortas con seguridad | Tracker (#16), asociación global de trozos |
 | Generalizar a todos los estadios | 2,2 m en el estadio con pista de atletismo (antes 4,4 m; el resto 0,9 m) | El modelo de puntos aún vio pocos estadios así | Más datos de otras ligas; usar también las líneas del campo |
 | Re-identificación en ese estadio | 40,4 % frente a 46,7 % del tracker solo | Causa abierta: no es la posición (E18); quizá la imagen o el tau | Dorsales (E16); estudiarlo sin usar el test |
 | Métrica oficial completa | GS-HOTA 11,1 (base 22,3) | No leemos dorsales | E16 |
