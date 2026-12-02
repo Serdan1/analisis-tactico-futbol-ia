@@ -38,6 +38,7 @@
    - [E18 · Más estadios para el modelo de puntos](#e18--más-estadios-para-el-modelo-de-puntos)
    - [E19 · Equipos con sol y sombra](#e19--equipos-con-sol-y-sombra)
    - [E20 · Probar otros trackers (#16)](#e20--probar-otros-trackers-16)
+   - [E21 · Unir los trozos de cada jugador (punto 3)](#e21--unir-los-trozos-de-cada-jugador-punto-3)
 4. [Metodología: cómo evitamos engañarnos](#4-metodología-cómo-evitamos-engañarnos)
 5. [Registro de decisiones](#5-registro-de-decisiones)
 6. [Lo que no hemos logrado (todavía)](#6-lo-que-no-hemos-logrado-todavía)
@@ -1063,6 +1064,52 @@ le sacan **al menos 1 punto** a las actuales con McByte (44,8 %).
 **Resumen del punto 2 del plan:** seguir a un jugador pasa de **39,7 % a 46,3 %** del tiempo con la posición
 correcta (+6,6 puntos), con la misma proporción de errores (~4,5 %) y la mitad de cambios de número.
 
+### E21 · Unir los trozos de cada jugador (punto 3)
+
+**Por qué.** Con McByte cada jugador sigue cambiando de número ~4 veces en 30 s: su vida en el clip queda partida
+en ~5 trozos. El seguidor (D27) solo mira hacia delante y espera como mucho 2 s. Pero el vídeo ya está grabado:
+podemos mirar el clip **entero** de una vez y unir los trozos que son de la misma persona. Si funciona, además del
+seguidor mejora todo lo que usa los números (métricas de Alex, informe de Pablo): un jugador conserva su número.
+
+**Cómo** (`src/unir_trozos.py`). Dos trozos A → B (A acaba antes de que empiece B) se pueden unir si:
+
+| Regla | Por qué |
+|---|---|
+| Nunca están en la imagen a la vez (ni ellos ni sus cadenas ya unidas) | Una persona no está en dos sitios |
+| Misma clase (jugador o portero con jugador; nunca árbitro) | El árbitro no se convierte en jugador |
+| Del final de A al principio de B se llega corriendo (10 m/s + 3 m) | Las mismas reglas físicas que el seguidor |
+| Hueco ≤ `max_hueco_s` | Cuanto más tiempo, más fácil equivocarse |
+| Huellas medias OSNet a distancia ≤ `tau` (también la de las dos cadenas enteras) | Que se parezcan; y que una cadena no "derive" hacia otro jugador |
+
+Se unen primero las parejas más parecidas; cada trozo tiene como mucho uno antes y uno después (cadenas).
+
+```mermaid
+flowchart LR
+    T["Trozos de McByte<br/>(~5 por jugador)"] --> C["Parejas posibles A→B<br/>sin coincidir en el tiempo,<br/>misma clase, se llega corriendo,<br/>hueco ≤ máximo"]
+    C --> D["Ordenar por parecido<br/>(huella media OSNet)"]
+    D --> U{"¿A sin sucesor, B sin antecesor,<br/>cadenas compatibles<br/>y distancia ≤ tau?"}
+    U -->|sí| J["Unir: B toma el número de A"]
+    U -->|no| X["Siguiente pareja"]
+    J --> D
+    X --> D
+```
+
+La regla de "como mucho 11 por equipo" que planteamos no hace falta aparte: con "nunca a la vez" ya no se puede
+unir a dos jugadores que están juntos en la imagen, y así no dependemos de que los equipos estén bien separados.
+
+**Cómo se elige** (`tools/ajustar_union.py`, 68 clips de decidir con McByte y las huellas ya calculadas): tau de
+unión 0,25 / 0,35 / 0,45 / 0,55 / 0,65 × hueco máximo 3 s / 10 s / sin límite, más "sin unir" como referencia. Se
+mide el porcentaje de uniones bien hechas (las dos partes son la misma persona según SoccerNet), los cambios de número
+por jugador y el seguimiento de un jugador (solo con el número ya unido, y con el seguidor de D27, sin reajustar).
+
+**Criterio fijado ANTES de ver resultados:**
+1. Solo cuentan las combinaciones con **menos de un 5 % de otro jugador** en el seguidor.
+2. Gana la de más **% bien** del seguidor; se adopta solo si le saca **al menos 1 punto** a "sin unir" y es mejor
+   en **al menos 3 de los 4 partidos**. Si no, no se une (más simple).
+3. A igualdad (menos de 1 punto), la de más uniones bien hechas.
+
+**Resultados.** Pendiente.
+
 ### Plan hasta la presentación (17 de diciembre)
 
 ```mermaid
@@ -1311,5 +1358,6 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Curvas de entrenamiento | `runs/puntos/<modelo>/results.csv` (copiadas en `docs/datos/`) | `figuras/curvas_entrenamiento.png` |
 | Color del torso para los equipos | `python tools/comparar_color_equipos.py` | `outputs/color_equipos_por_*.csv` |
 | Comparar trackers | `python tools/comparar_trackers.py --detectar` · `--huellas` · (sin nada) | `outputs/trackers/` |
-| Pruebas automáticas | `python -m pytest -q tests` | 56 pruebas |
+| Unir trozos de cada jugador | `python tools/ajustar_union.py` | `outputs/reid/mcbyte/union*.csv` |
+| Pruebas automáticas | `python -m pytest -q tests` | 61 pruebas |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |
