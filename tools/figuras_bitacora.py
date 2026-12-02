@@ -314,7 +314,44 @@ def suavizado():
     guardar(fig, "suavizado.png")
 
 
+def trackers():
+    """tools/comparar_trackers.py, 68 clips de decidir: seguidor con re-ID (D25) y cambios de número."""
+    nombres = ["ByteTrack\n(antes)", "ByteTrack\nmemoria 3,6 s", "OC-SORT", "C-BIoU", "BoT-SORT", "McByte\n(elegido)"]
+    bien = [39.7, 39.6, 39.3, 41.8, 43.8, 44.8]
+    otro = [4.4, 4.8, 4.1, 4.8, 3.8, 4.4]
+    cambios = [7.55, 7.64, 4.40, 4.12, 3.97, 3.93]
+    camara = [False, False, False, False, True, True]
+    colores = [NARANJA if n.startswith("McByte") else (AZUL if c else GRIS) for n, c in zip(nombres, camara)]
+    x = np.arange(len(nombres))
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(10, 3.8))
+    a1.bar(x, bien, 0.62, color=colores)
+    for xi, b, o in zip(x, bien, otro):
+        a1.text(xi, b + 0.5, f"{coma(b, 1)}\n({coma(o, 1)} otro)", ha="center", fontsize=7.5, color=TEXTO)
+    a1.set_xticks(x, nombres, fontsize=8)
+    a1.set_ylim(30, 49)
+    a1.set_ylabel("tiempo con la posición correcta (%)")
+    a1.set_title("Seguir a un jugador (seguidor con re-ID)")
+    a1.yaxis.grid(True)
+    a2.bar(x, cambios, 0.62, color=colores)
+    for xi, c in zip(x, cambios):
+        a2.text(xi, c + 0.12, coma(c, 2), ha="center", fontsize=8, color=TEXTO)
+    a2.set_xticks(x, nombres, fontsize=8)
+    a2.set_ylim(0, 8.8)
+    a2.set_ylabel("cambios de número por jugador (30 s)")
+    a2.set_title("Cuántas veces pierde a cada jugador")
+    a2.yaxis.grid(True)
+    from matplotlib.patches import Patch
+    fig.legend(handles=[Patch(color=GRIS, label="sin compensar la cámara"),
+                        Patch(color=AZUL, label="compensa el movimiento de la cámara"),
+                        Patch(color=NARANJA, label="elegido (compensa la cámara)")],
+               frameon=False, ncols=3, loc="lower center", fontsize=8.5)
+    fig.suptitle("6 trackers sobre las mismas detecciones · 68 clips, 4 partidos de decidir",
+                 fontweight="bold", color=TEXTO, fontsize=11)
+    fig.tight_layout(rect=(0, 0.07, 1, 0.95))
+    fig.savefig(SALIDA / "trackers.png", dpi=160); plt.close(fig); print("  ", SALIDA / "trackers.png")
+
+
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, color_equipos, medidas_campo, suavizado):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, color_equipos, medidas_campo, suavizado, trackers):
         f()

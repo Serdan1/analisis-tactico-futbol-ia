@@ -5,7 +5,7 @@
 
 Fases (cada una guarda su resultado en outputs/<clip>/ y la siguiente lo lee):
 
-    1. video       vídeo -> posiciones_todos.csv + homografia.csv     (YOLO + ByteTrack + homografía, GPU)
+    1. video       vídeo -> posiciones_todos.csv + homografia.csv     (YOLO + McByte + homografía, GPU)
     2. huellas     -> embeddings.npy                                  (--reid: ResNet-18, OSNet o DINOv2, + color; GPU)
     3. equipos     -> equipos.csv + equipos.json                      (K-Means + KNN, sentido de ataque)
     4. dorsales    -> dorsales.csv                                    (lector de dorsales; si existe models/dorsales.pt)
@@ -78,7 +78,7 @@ def fase_video(a, salida):
     todos, diag = procesar_video(a.video, device=a.device, progreso=not a.silencio,
                                  modelo_campo=a.modelo_campo, min_inliers=a.min_inliers,
                                  largo_m=largo, ancho_m=ancho,
-                                 guardar_detecciones=salida / "detecciones.npz")
+                                 guardar_detecciones=salida / "detecciones.npz", tracker_nombre=a.tracker)
     if todos.empty:
         raise ErrorPipeline("No se ha detectado ningún jugador en el vídeo.")
     todos.to_csv(salida / "posiciones_todos.csv", index=False)
@@ -314,6 +314,10 @@ def main(argv=None):
                     choices=["resnet18", "osnet_msmt17", "osnet_sportsmot", "osnet_soccernet", "dinov2"],
                     help="modelo para las huellas de apariencia (fase huellas). Por defecto OSNet ajustada con "
                          "deportes: elegida en 4 partidos (docs/bitacora.md, E15, D25)")
+    ap.add_argument("--tracker", default="mcbyte",
+                    choices=["bytetrack", "bytetrack_90", "ocsort", "botsort", "cbiou", "mcbyte"],
+                    help="tracker de la fase vídeo. Por defecto McByte (compensa el movimiento de la cámara): "
+                         "elegido en 4 partidos (docs/bitacora.md, E20, D26)")
     ap.add_argument("--device", default=None, help="cuda o cpu (por defecto, cuda si hay GPU)")
     ap.add_argument("--silencio", action="store_true", help="menos mensajes de progreso")
     a = ap.parse_args(argv)

@@ -998,7 +998,39 @@ decidir. Con v1 ningún partido de decidir se vio al entrenar.
 Aviso honesto: las reglas del seguidor (D25) se ajustaron con ByteTrack, lo que le da una pequeña ventaja. Si un
 tracker queda cerca pero por debajo, se puede reajustar el seguidor con él y volver a comparar en decidir.
 
-**Resultados.** Pendiente (`tools/comparar_trackers.py`).
+**Resultados** (`tools/comparar_trackers.py`, 68 clips de 4 partidos, ~20 min en el procesador):
+
+![6 trackers sobre las mismas detecciones](figuras/trackers.png)
+
+| Tracker | Cambios de número por jugador | Tracker solo: bien / otro | Seguidor con re-ID: bien / otro | Precisión | Partidos mejor que ByteTrack |
+|---|---|---|---|---|---|
+| **McByte** | **3,93** | 44,5 / 6,0 % | **44,8 / 4,4 %** | 91,0 % | **4 de 4** |
+| BoT-SORT | 3,97 | 43,3 / 3,6 % | 43,8 / 3,8 % | 92,0 % | 4 de 4 |
+| C-BIoU | 4,12 | 41,9 / 5,8 % | 41,8 / 4,8 % | 89,7 % | 3 de 4 |
+| ByteTrack (antes) | 7,55 | 36,1 / 3,8 % | 39,7 / 4,4 % | 90,0 % | — |
+| ByteTrack memoria 3,6 s | 7,64 | 36,2 / 4,2 % | 39,6 / 4,8 % | 89,2 % | 1 de 4 |
+| OC-SORT | 4,40 | 35,4 / 2,9 % | 39,3 / 4,1 % | 90,7 % | 3 de 4 |
+
+**Aplicando el criterio fijado:**
+1. Menos de un 5 % de otro jugador: pasan todos.
+2. Más % bien: McByte (44,8 %), +5,1 puntos sobre ByteTrack (≥ 1 punto ✔) y mejor en los 4 partidos (≥ 3 ✔).
+3. McByte frente a BoT-SORT: 1,0 punto. Está justo en el límite del empate, pero da igual: si se tratara como
+   empate, el desempate (menos cambios de número) también lo gana McByte (3,93 frente a 3,97).
+
+**Lo que enseña:**
+- ✅ **El problema era la cámara, no la memoria.** Recordar a los perdidos más tiempo (ByteTrack 3,6 s) no cambia
+  nada: los jugadores no se perdían por estar tapados mucho rato, sino porque la cámara de televisión gira y hace
+  zoom, y el tracker predecía las cajas donde ya no estaban. Los dos que compensan el movimiento de la cámara
+  (McByte y BoT-SORT) son los mejores.
+- ✅ **Los cambios de número se reducen a la mitad** (7,55 → 3,93 por jugador en 30 s).
+- ⚠️ **Con McByte la re-ID casi no añade nada** (44,5 % tracker solo → 44,8 % con re-ID), y el tracker solo da
+  más posiciones de otro jugador (6,0 %) que el seguidor (4,4 %). La re-ID sigue sirviendo de freno a los errores,
+  pero ya no recupera mucho. Dos explicaciones posibles: las reglas del seguidor (D25) se ajustaron con ByteTrack
+  (lo avisamos arriba), o las pérdidas que quedan son las difíciles. Lo ataca el punto 3 (asociación global).
+- ⚠️ BoT-SORT es la alternativa más prudente (3,8 % de otro, 92 % de precisión) con 1 punto menos.
+
+**🔀 Decisión (D26): McByte pasa a ser el tracker por defecto** (`main.py --tracker`, por defecto `mcbyte`).
+Necesita la imagen de cada fotograma para medir el movimiento de la cámara; `procesar_video` ya se la pasa.
 
 ### Plan hasta la presentación (17 de diciembre)
 
@@ -1212,13 +1244,14 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | D22 | Separar por partido: decidir con 4 partidos (validation + partido 7) y medir una vez con los partidos 8 y 11 | Seguir con la división por clips | La validación era 1 solo partido y 6 clips del test eran de ese partido | Sección 4.5 |
 | D24 | Color del torso solo con tono y saturación (`hs`) | HSV con brillo; corrección de luz con el césped | Peor partido de decidir: 92,5 % frente a 86,2 % y 81,7 %; la corrección de luz rompía dos partidos | E19, `color_equipos.png` |
 | D25 | OSNet deportes sin color, tau 0,719, recuperar hasta 0,5 s, confiar en el tracker (sustituye a D18c) | Sin límite de tiempo perdido (D18c); OSNet fútbol | Ajuste con 4 partidos y el criterio fijado: 39,7 % bien / 4,4 % otro; empate con OSNet fútbol → OSNet deportes | E15 |
+| D26 | Tracker McByte (compensa el movimiento de la cámara) en vez de ByteTrack | BoT-SORT, C-BIoU, OC-SORT, ByteTrack con más memoria | 68 clips de decidir con el criterio fijado: 44,8 % bien / 4,4 % otro (antes 39,7 / 4,4), mejor en 4 de 4 partidos; cambios de número 7,55 → 3,93 | E20 |
 | D23 | Aparcar los dorsales; priorizar tracker (#16) y asociación global de trozos con reglas | Entrenar y evaluar ya el lector | Beneficio dudoso (dorsal poco visible, trozos cortos) y poco tiempo; el código queda listo con un criterio de aceptación fijado | E16 |
 
 ## 6. Lo que no hemos logrado (todavía)
 
 | Qué | Cifra | Por qué | Qué lo ataca |
 |---|---|---|---|
-| Seguir a un jugador todo el tiempo | Decidir (4 partidos): 39,7 % bien frente a 36,1 % del tracker solo | El tracker lo pierde ~8 veces en 30 s; la re-ID solo recupera pérdidas cortas con seguridad | Tracker (#16), asociación global de trozos |
+| Seguir a un jugador todo el tiempo | Decidir (4 partidos): 44,8 % bien con McByte (antes 39,7 % con ByteTrack) | El tracker aún lo pierde ~4 veces en 30 s y la re-ID casi no recupera esas pérdidas | Asociación global de trozos (punto 3); reajustar el seguidor con McByte |
 | Generalizar a todos los estadios | 2,2 m en el estadio con pista de atletismo (antes 4,4 m; el resto 0,9 m) | El modelo de puntos aún vio pocos estadios así | Más datos de otras ligas; usar también las líneas del campo |
 | Re-identificación en ese estadio | 40,4 % frente a 46,7 % del tracker solo | Causa abierta: no es la posición (E18); quizá la imagen o el tau | Dorsales (E16); estudiarlo sin usar el test |
 | Métrica oficial completa | GS-HOTA 11,1 (base 22,3) | No leemos dorsales | E16 |

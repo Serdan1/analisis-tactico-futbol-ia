@@ -10,7 +10,7 @@ Lo que medimos (sin tocar ningún parámetro de nuestro sistema):
 2. Posición: error en metros entre nuestra x_m, y_m y la real, en las parejas
    emparejadas por la caja. Así se mide solo la homografía + los pies, no la
    detección.
-3. Tracking: cambios de número de ByteTrack (cuántas veces el número nuestro
+3. Tracking: cambios de número del tracker (cuántas veces el número nuestro
    de un jugador real cambia).
 4. Re-identificación: para cada jugador real, lo elegimos en su primer
    fotograma y lo seguimos con seguir_jugador(). En cada fotograma, ¿la
@@ -117,7 +117,7 @@ def evaluar_posiciones(todos, verdad, parejas):
 
 
 def cambios_de_numero(m: pd.DataFrame) -> dict:
-    """Para cada jugador real, cuántas veces cambia el número que le da ByteTrack."""
+    """Para cada jugador real, cuántas veces cambia el número que le da el tracker."""
     cambios, tracks = 0, 0
     for _, g in m.sort_values("frame").groupby("gt_id"):
         ids = g.track_id.to_numpy()

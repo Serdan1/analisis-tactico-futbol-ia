@@ -6,7 +6,7 @@ A partir de un **clip de vídeo** de un partido, el sistema detecta y sigue a un
 
 ```
 Vídeo ──► Fase 1: detección y seguimiento ──► posiciones.csv
-                 (YOLO + ByteTrack/BoT-SORT + re-ID)
+                 (YOLO + McByte + re-ID)
       ──► Fase 2: homografía y métricas   ──► metricas.json + figuras
                  (píxeles → metros, distancia, sprints, zonas)
       ──► Fase 3: informe con LLM          ──► informe (texto verificado)
@@ -93,7 +93,7 @@ Hace todo seguido y guarda cada paso en `outputs/<nombre_del_clip>/`:
 
 | Fase | Qué hace | Resultado |
 |---|---|---|
-| `video` | YOLO + ByteTrack + homografía (GPU, lo más lento) | `posiciones_todos.csv`, `homografia.csv` |
+| `video` | YOLO + tracker McByte + homografía (GPU, lo más lento) | `posiciones_todos.csv`, `homografia.csv` |
 | `huellas` | ResNet-18 + color de cada recorte | `embeddings.npy` |
 | `equipos` | K-Means + KNN, porteros y sentido de ataque | `equipos.csv`, `equipos.json` |
 | `jugador` | re-identificación del jugador elegido | `posiciones.csv` |

@@ -54,7 +54,7 @@ def puntos_campo(modelo_campo, frame, device):
 def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ransac=True,
                    max_frames=None, paso=1, video_control=None, progreso=True, modo_demo=False,
                    inicio=0, modelo_campo=None, min_inliers=4,
-                   largo_m=LARGO_M, ancho_m=ANCHO_M, guardar_detecciones=None):
+                   largo_m=LARGO_M, ancho_m=ANCHO_M, guardar_detecciones=None, tracker_nombre=None):
     """Recorre el vídeo y devuelve dos DataFrames: posiciones de todos y diagnóstico de H.
 
     modo_demo=True reproduce la demo de Roboflow (todos los puntos, sin RANSAC
@@ -62,18 +62,20 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
     largo_m, ancho_m: medidas reales del campo (las áreas son siempre reglamentarias).
     guardar_detecciones: ruta .npz para guardar las cajas de YOLO (antes del tracker) y la homografía de
     cada fotograma, para probar otros trackers sin volver a pasar YOLO (src/trackers_mot.py).
+    tracker_nombre: uno de src/trackers_mot.TRACKERS (por defecto McByte, D26).
     """
     error_max_cm = 150.0
     if modo_demo:
         confianza_min, usar_ransac, error_max_cm = 0.0, False, float("inf")
-    from trackers import ByteTrackTracker   # aquí dentro: los tests no necesitan YOLO ni GPU
+    from .trackers_mot import NECESITAN_FOTOGRAMAS, TRACKER_POR_DEFECTO, crear_tracker
     from ultralytics import YOLO
     modelo_jug = YOLO(MODELO_JUGADORES)
     modelo_campo = YOLO(modelo_campo or MODELO_CAMPO)
     info = sv.VideoInfo.from_video_path(str(video))
     fps = info.fps
-    tracker = ByteTrackTracker(minimum_consecutive_frames=3, track_activation_threshold=0.25,
-                               frame_rate=fps / paso)
+    tracker_nombre = tracker_nombre or TRACKER_POR_DEFECTO
+    tracker = crear_tracker(tracker_nombre, fps / paso)
+    con_imagen = tracker_nombre in NECESITAN_FOTOGRAMAS   # compensa el movimiento de la cámara
     estimador = EstimadorHomografia(confianza_min=confianza_min, usar_ransac=usar_ransac,
                                     error_max_cm=error_max_cm,
                                     max_frames_reutilizar=max(1, round(fps / paso)),
@@ -123,7 +125,7 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
         det = det[det.class_id != 0]
         if cache is not None:
             cache.anadir(n_frame, det, res.H if res.valida else None, plano)
-        det = tracker.update(det)
+        det = tracker.update(det, frame) if con_imagen else tracker.update(det)
         det = det[det.tracker_id != -1]
         if len(det):
             det.tracker_id = det.tracker_id + desfase

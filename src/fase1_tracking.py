@@ -2,7 +2,7 @@
 
 Responsable: Serdan1
 
-El tracker (ByteTrack) solo mira POSICIONES: si dos jugadores se cruzan y uno
+El tracker (McByte por defecto; antes ByteTrack) solo mira POSICIONES: si dos jugadores se cruzan y uno
 tapa al otro, puede intercambiarles el número (lo vimos en 2e57b9_0.mp4 con
 el delantero 7 y el defensa 21). Para evitarlo usamos el mismo método que la
 práctica de Face Recognition, pero con el cuerpo entero en lugar de la cara

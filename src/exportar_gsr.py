@@ -11,7 +11,7 @@ que defiende) y dorsal. El dorsal sale de dorsales.csv (tools/evaluar_dorsales.p
 si no, jersey = null.
 
 Una predicción por detección con posición válida:
-    track_id     -> nuestro número de ByteTrack
+    track_id     -> nuestro número del tracker (McByte por defecto)
     bbox_pitch   -> metros con el origen en el centro (x hacia la derecha de la
                     cámara, y hacia la cámara): x = x_m − 52,5 ; y = 34 − y_m
     role         -> del detector (y portero / árbitro por track, como en equipos.csv)

@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 import supervision as sv
 
+TRACKER_POR_DEFECTO = "mcbyte"      # elegido en E20 (D26) con 4 partidos y el criterio fijado antes
 TRACKERS = ("bytetrack", "bytetrack_90", "ocsort", "botsort", "cbiou", "mcbyte")
 NECESITAN_FOTOGRAMAS = {"botsort", "mcbyte"}
 CLASES = {1: "portero", 2: "jugador", 3: "arbitro"}
