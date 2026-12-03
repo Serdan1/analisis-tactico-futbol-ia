@@ -43,18 +43,36 @@ MODELO_CAMPO = next((m for m in (MODELO_CAMPO_REENTRENADO_V2, MODELO_CAMPO_REENT
 CLASES = {0: "balon", 1: "portero", 2: "jugador", 3: "arbitro"}
 
 
-def puntos_campo(modelo_campo, frame, device):
+def puntos_campo(modelo_campo, frame, device, half=False):
     """Devuelve los 32 puntos del campo (px) y su confianza."""
-    r = modelo_campo(frame, device=device, verbose=False)[0]
+    r = modelo_campo(frame, device=device, verbose=False, half=half)[0]
     if r.keypoints is None or r.keypoints.conf is None or len(r.keypoints.xy) == 0:
         return np.zeros((32, 2), np.float32), np.zeros(32, np.float32)
     return r.keypoints.xy[0].cpu().numpy(), r.keypoints.conf[0].cpu().numpy()
 
 
+def en_segundo_plano(generador, n=32):
+    """Recorre un generador en otro hilo, con hasta n elementos preparados (decodificar vídeo en paralelo)."""
+    import queue
+    import threading
+    cola, fin = queue.Queue(maxsize=n), object()
+
+    def llenar():
+        try:
+            for x in generador:
+                cola.put(x)
+        finally:
+            cola.put(fin)
+    threading.Thread(target=llenar, daemon=True).start()
+    while (x := cola.get()) is not fin:
+        yield x
+
+
 def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ransac=True,
                    max_frames=None, paso=1, video_control=None, progreso=True, modo_demo=False,
                    inicio=0, modelo_campo=None, min_inliers=4,
-                   largo_m=LARGO_M, ancho_m=ANCHO_M, guardar_detecciones=None, tracker_nombre=None):
+                   largo_m=LARGO_M, ancho_m=ANCHO_M, guardar_detecciones=None, tracker_nombre=None,
+                   rapido=False):
     """Recorre el vídeo y devuelve dos DataFrames: posiciones de todos y diagnóstico de H.
 
     modo_demo=True reproduce la demo de Roboflow (todos los puntos, sin RANSAC
@@ -63,6 +81,8 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
     guardar_detecciones: ruta .npz para guardar las cajas de YOLO (antes del tracker) y la homografía de
     cada fotograma, para probar otros trackers sin volver a pasar YOLO (src/trackers_mot.py).
     tracker_nombre: uno de src/trackers_mot.TRACKERS (por defecto McByte, D26).
+    rapido: media precisión (float16) en la GPU y lectura del vídeo en paralelo. Más rápido en vídeos largos;
+    los resultados pueden variar mínimamente, por eso no es lo de por defecto (la medición final se hizo sin él).
     """
     error_max_cm = 150.0
     if modo_demo:
@@ -94,7 +114,10 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
         escritor = cv2.VideoWriter(str(video_control), cv2.VideoWriter_fourcc(*"mp4v"),
                                    fps / paso, (info.width, info.height))
 
+    half = bool(rapido) and str(device).startswith("cuda")
     frames = sv.get_video_frames_generator(str(video), stride=paso, start=inicio)
+    if rapido:
+        frames = en_segundo_plano(frames)    # decodificar el siguiente fotograma mientras la GPU trabaja
     restantes = (info.total_frames - inicio) // paso
     total = restantes if max_frames is None else min(max_frames, restantes)
     for i, frame in enumerate(frames):
@@ -112,7 +135,7 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
             estimador.reiniciar()
 
         # 1. Homografía del fotograma
-        kp_xy, kp_conf = puntos_campo(modelo_campo, frame, device)
+        kp_xy, kp_conf = puntos_campo(modelo_campo, frame, device, half=half)
         res = estimador.actualizar(kp_xy, kp_conf)
         diag.append(dict(frame=n_frame, t_s=round(t_s, 3), valida=int(res.valida),
                          reutilizada=int(res.reutilizada), n_puntos=res.n_puntos,
@@ -120,7 +143,7 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
                          plano=plano, corte=int(corte), d_corte=d_corte))
 
         # 2. Detección y seguimiento (sin el balón)
-        r = modelo_jug(frame, imgsz=imgsz, device=device, verbose=False)[0]
+        r = modelo_jug(frame, imgsz=imgsz, device=device, verbose=False, half=half)[0]
         det = sv.Detections.from_ultralytics(r)
         det = det[det.class_id != 0]
         if cache is not None:

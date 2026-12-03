@@ -34,6 +34,15 @@ def clips_del_partido(partido: str, origen: Path = ORIGEN) -> list[str]:
     return clips
 
 
+def _leer_en_paralelo(rutas, lote=64):
+    """Lee las imágenes con todos los núcleos, en orden y por lotes (sin cargar el clip entero en memoria)."""
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
+        for i in range(0, len(rutas), lote):
+            yield from ex.map(lambda r: cv2.imread(str(r)), rutas[i:i + lote])
+
+
 def unir(carpetas: list[Path], destino: Path, fps: int = 25) -> pd.DataFrame:
     """Escribe un mp4 con las imágenes de cada carpeta seguidas. Devuelve los segmentos."""
     destino.parent.mkdir(parents=True, exist_ok=True)
@@ -44,8 +53,7 @@ def unir(carpetas: list[Path], destino: Path, fps: int = 25) -> pd.DataFrame:
             print(f"  ⚠ sin imágenes en {carpeta}, se salta")
             continue
         inicio = n
-        for p in imgs:
-            img = cv2.imread(str(p))
+        for img in _leer_en_paralelo(imgs):
             if out is None:
                 tam = (img.shape[1], img.shape[0])
                 out = cv2.VideoWriter(str(destino), cv2.VideoWriter_fourcc(*"mp4v"), fps, tam)

@@ -823,6 +823,9 @@ cortes falsos); un corte entre dos planos generales da ~0,8. En el clip de desar
 (1 plano, cruce corregido, 98,1 %).
 
 **Otras mejoras:** huellas en media precisión (la mitad de memoria), tiempo restante durante el proceso.
+Para vídeos largos, `main.py --rapido`: la GPU trabaja en media precisión (float16) y el vídeo se decodifica en otro
+hilo mientras la GPU calcula. No es lo de por defecto porque puede cambiar mínimamente los resultados y la medición
+final (E22) se hizo sin él.
 
 **No logrado.** ⚠️ Las repeticiones con la misma cámara principal (a cámara lenta) y los fundidos suaves no se
 detectan. ⏳ Falta probarlo con un vídeo largo real.

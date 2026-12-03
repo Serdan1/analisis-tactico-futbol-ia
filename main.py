@@ -78,7 +78,8 @@ def fase_video(a, salida):
     todos, diag = procesar_video(a.video, device=a.device, progreso=not a.silencio,
                                  modelo_campo=a.modelo_campo, min_inliers=a.min_inliers,
                                  largo_m=largo, ancho_m=ancho,
-                                 guardar_detecciones=salida / "detecciones.npz", tracker_nombre=a.tracker)
+                                 guardar_detecciones=salida / "detecciones.npz", tracker_nombre=a.tracker,
+                                 rapido=a.rapido)
     if todos.empty:
         raise ErrorPipeline("No se ha detectado ningún jugador en el vídeo.")
     todos.to_csv(salida / "posiciones_todos.csv", index=False)
@@ -339,6 +340,8 @@ def main(argv=None):
                     choices=["bytetrack", "bytetrack_90", "ocsort", "botsort", "cbiou", "mcbyte"],
                     help="tracker de la fase vídeo. Por defecto McByte (compensa el movimiento de la cámara): "
                          "elegido en 4 partidos (docs/bitacora.md, E20, D26)")
+    ap.add_argument("--rapido", action="store_true",
+                    help="vídeos largos: media precisión en la GPU y lectura en paralelo (resultados casi idénticos)")
     ap.add_argument("--salida", default="outputs", help="carpeta donde se crea <clip>/ con los resultados")
     ap.add_argument("--sin_unir", action="store_true",
                     help="no unir los trozos de cada jugador tras las huellas (E21, D28)")
