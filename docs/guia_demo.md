@@ -1,0 +1,140 @@
+# Guía de la demo (presentación del 17 de diciembre)
+
+Esta guía es para que cualquiera de los tres pueda hacer la demo sin conocer el código por dentro.
+Dura **2 minutos** dentro de los 15 de la presentación (diapositiva «Demo en directo»).
+
+---
+
+## 1. Cómo funciona el sistema, en una página
+
+El programa es `main.py`. Recibe un vídeo y hace **7 fases seguidas**. Cada fase guarda su resultado
+en `outputs/<clip>/` y la siguiente lo lee. Por eso se puede **empezar desde la mitad** (`--desde`)
+reutilizando lo que ya está calculado: es el truco de la demo.
+
+```mermaid
+flowchart TB
+    V["clip .mp4"] --> F1
+    subgraph LENTO["Lento (minutos, GPU) · se hace ANTES de la clase"]
+        F1["1 video<br/>YOLO detecta personas · McByte les pone número<br/>puntos del campo → homografía (píxeles → metros)"]
+        F2["2 huellas<br/>OSNet: un vector de 512 números por persona<br/>+ unión de trozos del mismo jugador"]
+        F3["3 equipos<br/>color de camiseta → K-Means + KNN<br/>sentido de ataque"]
+        F1 --> F2 --> F3
+    end
+    subgraph RAPIDO["Rápido (segundos) · se hace EN DIRECTO"]
+        F5["5 jugador<br/>clic sobre un jugador → seguidor con galería<br/>→ posiciones.csv"]
+        F6["6 metricas (Alex)<br/>suavizado, distancia, velocidad, sprints, zonas<br/>→ metricas.json + figuras"]
+        F7["7 informe (Pablo)<br/>Llama 3.1 en Ollama + verificador de cifras<br/>→ informe.md"]
+        F5 --> F6 --> F7
+    end
+    F3 --> F5
+```
+
+(La fase 4, dorsales, se salta sola porque no tenemos `models/dorsales.pt`: sale un aviso, es normal.)
+
+| Archivo en `outputs/2e57b9_0/` | Qué es | Quién lo enseña |
+|---|---|---|
+| `posiciones_todos.csv` | todas las personas, fotograma a fotograma, en metros | Dani |
+| `equipos.csv` | a qué equipo pertenece cada número | Dani |
+| `posiciones.csv` | **el jugador elegido**: frame, x, y en metros | Dani |
+| `metricas.json` | distancia, velocidades, sprints, zonas… | Alex |
+| `figuras/*.png` | trayectoria, mapa de calor, zonas, velocidad… | Alex |
+| `informe.md` | el informe escrito por el modelo de lenguaje | Pablo |
+
+---
+
+## 2. El día antes (en el portátil que se lleve a clase)
+
+Abre PowerShell y entra en el entorno:
+
+```powershell
+cd "C:\Users\Dani\Documents\Informatica\Ingeniería Informática\3ro\Inteligencia artifical\Prácticas\Actividad evaluable 4\analisis-tactico-futbol-ia"
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+git pull
+```
+
+**Paso A. Calcular la parte lenta** (unos 3 minutos con la GPU). Se elige un jugador cualquiera; da igual,
+en clase se elegirá otro:
+
+```powershell
+python main.py --video data/clips/2e57b9_0.mp4 --track_id 7 --rapido
+```
+
+Al terminar deben existir `outputs/2e57b9_0/posiciones_todos.csv`, `equipos.csv` y `huellas.json`.
+
+**Paso B. Comprobar Ollama** (el modelo de lenguaje de Pablo):
+
+```powershell
+ollama list            # debe aparecer llama3.1
+ollama run llama3.1 "hola"   # la primera vez tarda en cargar; luego ya va rápido
+```
+
+Si `llama3.1` no aparece: `ollama pull llama3.1` (descarga de unos 5 GB; hacerlo en casa, no en la clase).
+
+**Paso C. Ensayar la demo completa** (sección 3) al menos **dos veces**, cronometrando.
+
+**Paso D. Grabar el vídeo de respaldo** mientras se ensaya: `Win + Alt + R` empieza y para la grabación
+(Xbox Game Bar de Windows; se guarda en `Vídeos\Capturas`). Graba la ventana de PowerShell, el clic y
+la apertura de las figuras y del informe. Ponle de nombre `demo_respaldo.mp4` y déjalo en el escritorio.
+**No se sube a GitHub** (sale el clip de Roboflow).
+
+**Paso E. Dejar preparado lo que se va a abrir**, para no buscar carpetas delante del profesor:
+
+- Una ventana de PowerShell ya dentro del entorno (el `.venv` activado), con la letra grande
+  (`Ctrl` + rueda del ratón).
+- Una ventana del Explorador abierta en `outputs\2e57b9_0\`.
+- El vídeo de respaldo en el escritorio.
+
+---
+
+## 3. La demo en clase, paso a paso (2 minutos)
+
+| Tiempo | Quién | Qué se hace | Qué se dice |
+|---|---|---|---|
+| 0:00 | Dani | Escribe el comando (abajo) y pulsa Enter | «Este clip de 30 s ya lo hemos pasado por YOLO, porque la detección tarda unos 3 minutos. Ahora elijo al jugador.» |
+| 0:15 | Dani | Se abre el primer fotograma: **clic** sobre un jugador (se marca en verde) y **Enter** | «Le hago clic y el sistema lo seguirá todo el clip, aunque el tracker le cambie el número.» |
+| 0:30 | Dani | En la consola salen las fases 5, 6 y 7 | «Aquí calcula su posición en metros en cada fotograma: es posiciones.csv.» |
+| 0:45 | Alex | Abre `figuras\trayectoria.png` y `heatmap.png` | «Con esas posiciones calculo distancia, velocidad, sprints y zonas: esto es por dónde se ha movido y dónde ha estado más tiempo.» |
+| 1:15 | Pablo | Abre `informe.md` (con el Bloc de notas o VS Code) | «Y este es el informe que escribe Llama 3.1. Solo puede usar los números de metricas.json.» |
+| 1:40 | Pablo | Señala la consola | «Si el informe tuviera una cifra que no está en los datos, aquí saldría el aviso "Cifras del informe que no están en metricas.json".» |
+
+El comando de la demo:
+
+```powershell
+python main.py --video data/clips/2e57b9_0.mp4 --clic --desde jugador
+```
+
+- `--desde jugador`: empieza en la fase 5 y reutiliza las fases 1-3 ya calculadas.
+- `--clic`: abre la ventana para elegir al jugador con el ratón.
+- Elegid un jugador **grande y bien visible**, no uno en una esquina: se sigue mejor y las figuras quedan más claras.
+  Ensayad con el mismo jugador para saber qué va a salir.
+
+---
+
+## 4. Qué puede fallar y qué hacer
+
+| Síntoma | Por qué pasa | Qué hacer (sin dar explicaciones largas) |
+|---|---|---|
+| `Falta outputs\2e57b9_0\equipos.csv` | No se hizo el paso A en este portátil | Pasar al vídeo de respaldo |
+| `⚠ El LLM no ha respondido` | Ollama no está abierto | Las métricas y figuras **sí** están. Pablo abre `prompt.txt` y explica: «este es el prompt; con Ollama abierto genera el informe». Luego el vídeo de respaldo |
+| La ventana del clic no aparece | Ha quedado detrás de PowerShell | `Alt + Tab` |
+| Se ha hecho clic en el jugador equivocado | — | Clic otra vez (cambia la selección) y luego Enter. `Esc` cancela |
+| El informe tarda más de 30 s | Primera llamada: Ollama carga el modelo en memoria | Haber hecho el `ollama run llama3.1 "hola"` justo antes de empezar la presentación |
+| Aviso de dorsales | No tenemos lector de dorsales entrenado | Es normal; ignorarlo |
+| Cualquier otra cosa | — | «Tenemos la misma demo grabada» y poner `demo_respaldo.mp4` |
+
+---
+
+## 5. Preguntas que pueden hacer durante la demo
+
+- **¿Por qué no procesáis el vídeo en directo?** Porque YOLO a 1280 px tarda unos 3 minutos por cada 30 s
+  de vídeo en una RTX 3050 Ti. Las fases están separadas justamente para no repetir lo lento.
+- **¿Cómo sabe que es el mismo jugador si cambia de número?** Guarda 5 «fotos» (vectores de OSNet) del
+  jugador elegido y compara cada candidato con ellas; si la distancia es menor que 0,562 es él. Es la misma
+  idea que el reconocimiento facial del Tema de redes neuronales (galería + umbral).
+- **¿Qué fiabilidad tiene?** En partidos que no usamos para decidir nada: el 45,5 % del tiempo damos su
+  posición, y cuando la damos acierta el 90,5 % de las veces. Error mediano 1,65 m.
+- **¿Y el vídeo largo?** Hemos procesado 9,5 minutos de un partido (37 min de cálculo): detecta los cortes de
+  cámara sin falsos positivos. Los números están en la bitácora (E24).
+
+Más preguntas y respuestas: `docs/memoria_final.md`, sección 10.

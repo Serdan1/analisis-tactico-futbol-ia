@@ -22,6 +22,8 @@ Vídeo ──► Fase 1: detección y seguimiento ──► posiciones.csv
 
 **Todo lo usado, explicado con el temario de la asignatura (ML y redes neuronales):** [`docs/memoria_final.md`](docs/memoria_final.md).
 
+**Cómo hacer la demo de la presentación (comandos, guion y qué hacer si falla):** [`docs/guia_demo.md`](docs/guia_demo.md).
+
 **Qué se ha hecho, por qué, con qué resultados y qué decisiones se han tomado:** [`docs/bitacora.md`](docs/bitacora.md)
 (con diagramas y evidencias). Las cifras de evaluación para la memoria: [`docs/memoria_evaluacion.md`](docs/memoria_evaluacion.md).
 
