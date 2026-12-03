@@ -1498,5 +1498,6 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Comparar trackers | `python tools/comparar_trackers.py --detectar` · `--huellas` · (sin nada) | `outputs/trackers/` |
 | Unir trozos de cada jugador | `python tools/ajustar_union.py` | `outputs/reid/mcbyte/union*.csv` |
 | Validación cruzada por partidos (D26, D28) | `python tools/validacion_cruzada_partidos.py` | `docs/datos/logo_decisiones.csv` |
-| Pruebas automáticas | `python -m pytest -q tests` | 65 pruebas |
+| Vídeo largo para la demo (clips de un partido unidos) | `python tools/unir_clips.py --partido 8` | `data/videos/` (no se sube) |
+| Pruebas automáticas | `python -m pytest -q tests` | 66 pruebas |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |
