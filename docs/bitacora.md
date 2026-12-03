@@ -1285,7 +1285,26 @@ nada con él. `tools/ajustar_cortes.py` trata el detector de cortes como un clas
 Después se mide **una vez** ese umbral en el test independiente (`--medir`). Aviso honesto: las distancias del
 partido 8 ya se han visto en esta prueba, así que esa medición no es del todo a ciegas.
 
-**Resultados.** Pendiente.
+**Resultados en decidir** (68 clips de 4 partidos: 64 cortes y 50.932 pares de fotogramas dentro de un plano):
+
+| Umbral | Cortes detectados (recall) | Cortes falsos | Precisión |
+|---|---|---|---|
+| 0,15 | 62 de 64 (96,9 %) | 4 | 93,9 % |
+| **0,159 (elegido)** | **60 de 64 (93,8 %)** | **0** | **100 %** |
+| 0,20 | 58 (90,6 %) | 0 | 100 % |
+| 0,25 | 55 (85,9 %) | 0 | 100 % |
+| 0,35 (el de antes) | 42 (65,6 %) | 0 | 100 % |
+
+- ✅ Con el criterio, el umbral pasa de 0,35 a **0,159**: de detectar 2 de cada 3 cortes a 15 de cada 16, sin falsos
+  en decidir.
+- ⚠️ **Fallo del propio criterio:** "el punto medio del rango" pretendía dejar margen, pero el rango sin falsos va de
+  0,158 a 0,160, así que el umbral queda pegado al mayor salto dentro de un plano (0,158). No deja margen. Lo
+  aplicamos tal cual, porque cambiar la regla después de ver los datos sería elegir a la carta, y lo anotamos.
+- ⚠️ El partido 7 solo da 6 de 9: sus clips (SNGS-116 a 125) pueden ser tramos muy seguidos con la misma vista.
+- Lo que se espera en el test: en el partido 8 ya se vio un salto de 0,205 dentro de un plano (prueba de arriba), así
+  que es probable que aparezca algún corte falso. Se mide igual, una vez.
+
+**Medición en el test independiente.** Pendiente (`python tools/ajustar_cortes.py --medir 0.159`).
 
 ### Plan hasta la presentación (17 de diciembre)
 
