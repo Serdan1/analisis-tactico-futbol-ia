@@ -44,6 +44,7 @@
    - [E21 · Unir los trozos de cada jugador (punto 3)](#e21--unir-los-trozos-de-cada-jugador-punto-3)
    - [E22 · Medición final (punto 4)](#e22--medición-final-punto-4)
    - [E23 · Validación cruzada por partidos de las últimas decisiones](#e23--validación-cruzada-por-partidos-de-las-últimas-decisiones)
+   - [E24 · Primera prueba con un vídeo largo y umbral de cortes](#e24--primera-prueba-con-un-vídeo-largo-y-umbral-de-cortes)
 4. [Metodología: cómo evitamos engañarnos](#4-metodología-cómo-evitamos-engañarnos)
 5. [Registro de decisiones](#5-registro-de-decisiones)
 6. [Lo que no hemos logrado (todavía)](#6-lo-que-no-hemos-logrado-todavía)
@@ -1249,6 +1250,43 @@ regla con 3 partidos ("mejor en 3 de 4" pasa a "mejor en 2 de 3") y se mide lo e
 como evidencia de qué decisiones son sólidas y cuáles dependen de los datos. La explicación con el temario está en
 [`memoria_final.md`](memoria_final.md), sección 3.5.7.
 
+### E24 · Primera prueba con un vídeo largo y umbral de cortes
+
+**Qué hicimos.** No hay un partido de televisión que podamos descargar legalmente, así que montamos un vídeo largo
+uniendo los 19 clips del partido 8 (`tools/unir_clips.py`, 9,5 min, 18 cambios de escena reales entre clips) y lo
+pasamos entero con `main.py --hasta equipos --rapido`. **No es otra mirada al test**: no se mide nada para decidir;
+solo se comprueba que el sistema aguanta muchos minutos seguidos.
+
+**Rendimiento.** 2.251 s en total (37,5 min): 28,5 min la fase de vídeo (con `--rapido`, ~0,12 s por fotograma
+frente a ~0,19 s sin él), 9 min las huellas y 18 s los equipos.
+
+| Qué se comprobó | Resultado | Lectura |
+|---|---|---|
+| Cortes detectados | **12 de 18**, **0 falsos** | Precisión perfecta, recall del 67 %. Los 6 que faltan tienen una distancia de 0,19-0,34, por debajo del umbral de 0,35 |
+| Mayor distancia dentro de un plano | 0,205 | El umbral de 0,35 se eligió con 2 clips de desarrollo (máximo 0,13): era demasiado prudente |
+| Tracks que atraviesan un corte no detectado | 4 de 1.493 (6 tras unir trozos) | Casi inofensivo: McByte no arrastra números a través de un salto de escena |
+| Planos descartados | 1 de 13 (SNGS-138, 30 s) | Homografía válida en el 45 % (< 50 %): es el clip con 4,5 m de error. Descartarlo es razonable |
+| Unión de trozos | 1.493 → 1.409 tracks (84 uniones) | Funciona igual en un vídeo largo |
+| Sentido de ataque | ❌ **los dos equipos "atacan hacia la izquierda"** | Los clips mezclan tramos del partido con cada portero en lados distintos; la mediana de todo el vídeo los pone en el mismo sitio |
+
+**🔀 Arreglo del sentido de ataque.** Dos equipos no pueden defender la misma portería en el mismo tramo de partido:
+si pasa, se fía del portero visto más veces y al otro equipo le da el sentido contrario, marcado como poco fiable
+(`sentido_de_ataque`, `tests/test_sentido_y_cortes.py`). En un vídeo real de una sola parte no debería pasar; en uno
+que incluya el descanso, el sentido cambia y habría que calcularlo por tramos (trabajo futuro).
+
+**Umbral de cortes: elegirlo con decidir, no con este vídeo.** El partido 8 es del test independiente: no se elige
+nada con él. `tools/ajustar_cortes.py` trata el detector de cortes como un clasificador binario con un solo número
+(Tema 2 de ML): dentro de un clip no hay cortes (negativos) y entre dos clips seguidos del mismo partido sí
+(positivos). **Criterio fijado antes de ver resultados**, con los 4 partidos de decidir:
+1. ningún corte falso;
+2. dentro de eso, el umbral que detecta más cortes;
+3. si hay un rango igual de bueno, su punto medio.
+
+Después se mide **una vez** ese umbral en el test independiente (`--medir`). Aviso honesto: las distancias del
+partido 8 ya se han visto en esta prueba, así que esa medición no es del todo a ciegas.
+
+**Resultados.** Pendiente.
+
 ### Plan hasta la presentación (17 de diciembre)
 
 ```mermaid
@@ -1502,5 +1540,6 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Unir trozos de cada jugador | `python tools/ajustar_union.py` | `outputs/reid/mcbyte/union*.csv` |
 | Validación cruzada por partidos (D26, D28) | `python tools/validacion_cruzada_partidos.py` | `docs/datos/logo_decisiones.csv` |
 | Vídeo largo para la demo (clips de un partido unidos) | `python tools/unir_clips.py --partido 8` | `data/videos/` (no se sube) |
-| Pruebas automáticas | `python -m pytest -q tests` | 66 pruebas |
+| Umbral de cortes de cámara | `python tools/ajustar_cortes.py` · `--medir UMBRAL` | `outputs/cortes_distancias_*.csv` |
+| Pruebas automáticas | `python -m pytest -q tests` | 69 pruebas |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |

@@ -205,7 +205,14 @@ def sentido_de_ataque(out: pd.DataFrame, largo_m: float = LARGO_CAMPO) -> dict:
         if len(pt):
             defiende_izq = pt.x_m.median() < largo_m / 2
             res[e] = {"ataca": "derecha" if defiende_izq else "izquierda", "metodo": "portero",
-                      "x_portero": round(float(pt.x_m.median()), 1)}
+                      "x_portero": round(float(pt.x_m.median()), 1), "n_portero": int(len(pt))}
+    if len(res) == 2 and len({r["ataca"] for r in res.values()}) == 1:
+        # Los dos porteros "defienden" la misma portería: imposible en un mismo tramo de partido. Pasa en vídeos
+        # que mezclan las dos partes o clips con la cámara al otro lado. Se fía del portero visto más veces.
+        fiable = max(res, key=lambda k: res[k]["n_portero"])
+        otro = next(k for k in res if k != fiable)
+        res[otro] = {"ataca": "izquierda" if res[fiable]["ataca"] == "derecha" else "derecha",
+                     "metodo": "contrario al otro equipo (los dos porteros salían en el mismo lado: poco fiable)"}
     if len(res) == 1 and len(equipos) == 2:        # el otro equipo, al revés
         a, b = equipos if equipos[0] in res else equipos[::-1]
         res[b] = {"ataca": "izquierda" if res[a]["ataca"] == "derecha" else "derecha",
