@@ -817,6 +817,13 @@ volteo ni mosaico) lo reentrenamos con train + validation (115 clips) y solo se 
 - ⚠️ **El nivel absoluto baja** (48,1 → 45,5 %). Es lo que el curso llama una puntuación "gastada": la usamos para
   elegir, así que es optimista. La cifra honesta es la del test.
 
+**Un contraejemplo que también enseña: el umbral de cortes de cámara (E24).** Elegimos el umbral del detector de
+cortes con los 4 partidos de decidir: 0,159, que encontraba 60 de 64 cortes **sin ninguno falso**. Pero quedaba pegado
+al mayor salto dentro de un plano que había en esos datos (0,158), sin margen. Medido una vez en el test: **14 cortes
+falsos** (precisión del 68 %), porque en partidos nuevos había saltos de hasta 0,201. Es sobreajuste en su forma más
+simple: un solo número ajustado al límite de los datos vistos. No lo adoptamos y tampoco elegimos otro valor mirando el
+test (D29): se mantiene el umbral anterior, 0,35, que no da cortes falsos y cuyos fallos apenas hacen daño.
+
 #### Checklist del curso, aplicada a nuestro proyecto
 
 | Punto del checklist (Tema 5) | Nosotros |

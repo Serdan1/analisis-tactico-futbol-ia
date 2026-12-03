@@ -1304,7 +1304,28 @@ partido 8 ya se han visto en esta prueba, así que esa medición no es del todo 
 - Lo que se espera en el test: en el partido 8 ya se vio un salto de 0,205 dentro de un plano (prueba de arriba), así
   que es probable que aparezca algún corte falso. Se mide igual, una vez.
 
-**Medición en el test independiente.** Pendiente (`python tools/ajustar_cortes.py --medir 0.159`).
+**Medición única en el test independiente** (33 clips de los partidos 8 y 11: 31 cortes y 24.717 pares dentro de
+un plano):
+
+| Umbral | Cortes detectados (recall) | Cortes falsos | Precisión |
+|---|---|---|---|
+| 0,159 (elegido en decidir) | 30 de 31 (96,8 %) | **14** | **68,2 %** |
+| 0,35 (el de antes) | 18 de 31 (58,1 %) | 0 | 100 % |
+
+- ❌ **El umbral elegido no generaliza**: en decidir no daba ningún corte falso y en partidos nuevos da 14. Dentro de un
+  plano, el mayor salto en decidir era 0,158 y en el test 0,201. Un umbral pegado al máximo de los datos con que se
+  elige es el equivalente de un modelo sobreajustado: perfecto en lo que ha visto, frágil en lo nuevo. Es exactamente
+  el fallo de margen que se anotó antes de medir.
+- **Qué cuesta cada error.** Un corte falso reinicia el tracker: todos los jugadores cambian de número a la vez (la
+  unión de trozos puede arreglar parte). Un corte no detectado apenas hace daño: en el vídeo largo, de 6 cortes no
+  detectados solo 4 tracks de 1.493 los atravesaron, porque McByte no arrastra números a través de un salto de escena.
+  Y los cortes que de verdad importan en televisión (a una repetición, a un primer plano, al público) son cambios
+  grandes (~0,8) que el umbral de 0,35 ya detecta.
+
+**🔀 Decisión (D29): se mantiene el umbral de 0,35.** No se adopta 0,159 porque falló en el test, y **no** se elige
+otro valor a partir del test (por ejemplo 0,20), porque entonces su resultado ya no sería una estimación honesta.
+Quedarse con lo que había no introduce ningún número ajustado al test. Para el futuro: fijar antes un margen concreto
+(por ejemplo, el umbral al menos un 50 % por encima del mayor salto dentro de un plano) y elegir con más partidos.
 
 ### Plan hasta la presentación (17 de diciembre)
 
@@ -1522,6 +1543,7 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | D26 | Tracker McByte (compensa el movimiento de la cámara) en vez de ByteTrack | BoT-SORT, C-BIoU, OC-SORT, ByteTrack con más memoria | 68 clips de decidir con el criterio fijado: 44,8 % bien / 4,4 % otro (antes 39,7 / 4,4), mejor en 4 de 4 partidos; cambios de número 7,55 → 3,93 | E20 |
 | D27 | Seguidor con McByte: tau 0,562, recuperar hasta 2 s, confiar en el tracker (sustituye a D25 con McByte) | Las reglas de D25 (tau 0,719, 0,5 s); tau 0,625 con 0,5 s (más prudente) | Reajuste en decidir con el mismo criterio: 46,3 % bien / 4,8 % otro frente a 44,8 / 4,4 | E20 |
 | D28 | Unir trozos de cada jugador en todo el clip: tau 0,35, hueco ≤ 3 s | Unir más (tau 0,45-0,65: hasta 57 % bien pero 7-10 % de otro); no unir | Decidir, criterio fijado: 48,1 % bien / 4,8 % otro (antes 46,3 / 4,8), 96 % de uniones bien, 4 de 4 partidos | E21 |
+| D29 | Umbral de cortes: se mantiene 0,35 | 0,159 (elegido en decidir sin margen) | En el test, 0,159 dio 14 cortes falsos (precisión 68 %); con 0,35, 0 falsos. Un corte no detectado apenas hace daño | E24 |
 | D23 | Aparcar los dorsales; priorizar tracker (#16) y asociación global de trozos con reglas | Entrenar y evaluar ya el lector | Beneficio dudoso (dorsal poco visible, trozos cortos) y poco tiempo; el código queda listo con un criterio de aceptación fijado | E16 |
 
 ## 6. Lo que no hemos logrado (todavía)
