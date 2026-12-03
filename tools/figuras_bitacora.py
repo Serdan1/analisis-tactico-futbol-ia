@@ -409,7 +409,168 @@ def medicion_final():
     guardar(fig, "medicion_final.png")
 
 
+# (tau, recuperar hasta, confiar en el tracker, bien %, otro %) · tools/ajustar_seguidor.py con McByte, 68 clips
+AJUSTE_MCBYTE = [(0.562, "0,5 s", False, 29.5, 1.0), (0.562, "0,5 s", True, 42.9, 3.3), (0.562, "2 s", False, 31.5, 1.3),
+                 (0.562, "2 s", True, 46.3, 4.8), (0.562, "sin límite", False, 37.9, 4.1),
+                 (0.562, "sin límite", True, 54.5, 13.9), (0.625, "0,5 s", False, 35.4, 1.5),
+                 (0.625, "0,5 s", True, 44.1, 3.5), (0.625, "2 s", False, 38.3, 3.2), (0.625, "2 s", True, 47.8, 6.9),
+                 (0.625, "sin límite", False, 44.7, 8.1), (0.625, "sin límite", True, 53.9, 19.2),
+                 (0.719, "0,5 s", False, 41.0, 2.8), (0.719, "0,5 s", True, 44.8, 4.4), (0.719, "2 s", False, 44.3, 7.0),
+                 (0.719, "2 s", True, 48.2, 11.6), (0.719, "sin límite", False, 48.9, 16.2),
+                 (0.719, "sin límite", True, 51.2, 26.6), (0.812, "0,5 s", False, 43.4, 4.2),
+                 (0.812, "0,5 s", True, 44.9, 5.7), (0.812, "2 s", False, 46.4, 12.5), (0.812, "2 s", True, 47.4, 16.9),
+                 (0.812, "sin límite", False, 47.4, 24.3), (0.812, "sin límite", True, 47.3, 32.8)]
+# (tau de unión, hueco máximo, bien %, otro %) · tools/ajustar_union.py, 68 clips; None = sin unir
+UNION = [(0.65, "sin límite", 57.4, 9.6), (0.55, "sin límite", 57.2, 8.4), (0.65, "10 s", 57.1, 10.3),
+         (0.55, "10 s", 56.8, 8.6), (0.45, "sin límite", 56.0, 7.1), (0.45, "10 s", 55.3, 6.8),
+         (0.35, "sin límite", 52.7, 5.3), (0.35, "10 s", 52.2, 5.1), (0.65, "3 s", 49.4, 8.2), (0.45, "3 s", 49.0, 5.3),
+         (0.55, "3 s", 49.0, 6.4), (0.25, "sin límite", 48.8, 4.9), (0.25, "10 s", 48.7, 4.9), (0.35, "3 s", 48.1, 4.8),
+         (0.25, "3 s", 46.8, 4.8), (None, "", 46.3, 4.8)]
+
+
+def _pr(bien, otro):
+    r = bien / 100
+    p = bien / (bien + otro)
+    return r, p, 2 * p * r / (p + r)
+
+
+def curvas_pr():
+    """Las dos búsquedas de E20-E21 vistas como en el Tema 5 de ML: recall (x) frente a precision (y)."""
+    fig, axs = plt.subplots(1, 2, figsize=(10.5, 4.3), sharey=True)
+    paneles = [("Ajuste del seguidor con McByte (24 combinaciones)", AJUSTE_MCBYTE, 3, 4, (0.562, "2 s", True)),
+               ("Unir trozos (15 combinaciones + sin unir)", UNION, 2, 3, (0.35, "3 s"))]
+    rr = np.linspace(0.25, 0.62, 200)
+    for ax, (titulo, datos, ib, io, elegido) in zip(axs, paneles):
+        for f1 in (0.55, 0.60, 0.65, 0.70):                      # curvas de igual F1
+            p = f1 * rr / (2 * rr - f1)
+            ok = (p > 0) & (p <= 1)
+            ax.plot(rr[ok], p[ok], color=GRIS_C, lw=0.9, ls="--", zorder=1)
+            r_arriba = f1 * 0.985 / (2 * 0.985 - f1)                  # donde la curva cruza precision 0,985
+            ax.text(r_arriba, 0.99, f"F1 {coma(f1)}", fontsize=7, color=TEXTO2, ha="center", va="bottom")
+        ax.plot(rr, rr / (rr + 0.05), color=ROJO, lw=1.2, zorder=2)    # otro = 5 %: por encima se cumple
+        ax.text(0.27, 0.64, "límite: 5 % de otro jugador\n(por encima de la línea roja se cumple)", fontsize=7.5,
+                color=ROJO, va="top")
+        pts = [(_pr(d[ib], d[io]), d) for d in datos]
+        f1max = max(pts, key=lambda x: x[0][2])
+        for (r, p, f1), d in pts:
+            es = tuple(d[:len(elegido)]) == elegido
+            ref = d[0] is None
+            ax.scatter(r, p, s=80 if es else (60 if ref else 26), zorder=4,
+                       color=NARANJA if es else (TEXTO if ref else (AZUL if d[io] < 5 else GRIS)),
+                       marker="s" if ref else "o", edgecolor="white", linewidth=1.2)
+        (r, p, f1), d = f1max
+        ax.scatter(r, p, s=150, facecolor="none", edgecolor=ROJO, linewidth=1.5, zorder=5)
+        ax.annotate(f"máximo F1 ({coma(f1)})\n{coma(d[ib], 1)} % bien, {coma(d[io], 1)} % otro", (r, p),
+                    xytext=(-118, -34), textcoords="offset points", fontsize=7.5, color=ROJO,
+                    arrowprops=dict(arrowstyle="-", color=ROJO, lw=0.8))
+        (r, p, f1), d = next(x for x in pts if tuple(x[1][:len(elegido)]) == elegido)
+        ax.annotate(f"elegido con el criterio\n(F1 {coma(f1)}, precisión {coma(100 * p, 1)} %)", (r, p),
+                    xytext=(0.272, 0.76), textcoords="data", fontsize=7.5, color=NARANJA,
+                    arrowprops=dict(arrowstyle="-", color=NARANJA, lw=0.8))
+        ax.set_xlim(0.26, 0.64); ax.set_ylim(0.55, 1.0)
+        ax.set_xlabel("recall = tiempo con la posición correcta")
+        ax.set_title(titulo, fontsize=10)
+        ax.grid(True)
+    axs[0].scatter(0.445, 0.445 / 0.505, s=60, marker="s", color=TEXTO, zorder=4)
+    axs[0].annotate("McByte solo", (0.445, 0.445 / 0.505), xytext=(6, -12), textcoords="offset points",
+                    fontsize=7.5, color=TEXTO)
+    axs[1].annotate("sin unir", (0.463, 0.906), xytext=(-8, -14), textcoords="offset points", fontsize=7.5,
+                    color=TEXTO, ha="right")
+    axs[0].set_ylabel("precision = de las posiciones dadas,\n¿cuántas son del jugador?")
+    fig.suptitle("Elegir por F1 habría aceptado muchos más errores: por eso el criterio fue «máximo recall con "
+                 "menos de un 5 % de otro»", fontsize=10.5, fontweight="bold", color=TEXTO)
+    guardar(fig, "curvas_pr.png")
+
+
+def logo_decisiones():
+    """tools/validacion_cruzada_partidos.py: cada partido de decidir se aparta una vez (Leave-One-Group-Out)."""
+    import pandas as pd
+    d = pd.read_csv(Path("docs/datos") / "logo_decisiones.csv")
+    fig, axs = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True)
+    titulos = {"D26 tracker": "D26 · ¿qué tracker?", "D28 unión": "D28 · ¿unir trozos? ¿con qué tau?"}
+    for ax, (dec, g) in zip(axs, d.groupby("decision", sort=False)):
+        x = np.arange(len(g))
+        s = g.ganancia_puntos.to_numpy()
+        m, sd = s.mean(), s.std()
+        ax.axhspan(m - sd, m + sd, color=AZUL, alpha=0.10, zorder=0)
+        ax.axhline(m, color=AZUL, lw=1.5)
+        ax.axhline(0, color=GRIS, lw=0.8)
+        ax.scatter(x, s, s=70, color=NARANJA, edgecolor="white", linewidth=1.5, zorder=3)
+        for xi, si, el in zip(x, s, g.elegido_con_los_otros_3):
+            import re
+            nombre = el.replace(" · ", ", ").replace("3.0", "3 s").replace("10.0", "10 s")
+            nombre = re.sub(r"(\d)\.(\d)", r"\1,\2", nombre)
+            ax.annotate(f"{coma(si, 1)}\n{nombre}", (xi, si),
+                        xytext=(0, 9), textcoords="offset points", ha="center", fontsize=7.5, color=TEXTO)
+        ax.text(len(g) - 0.55, m, f"media {coma(m, 1)}\n± σ_CV {coma(sd, 1)}", color=AZUL, fontsize=8, va="center")
+        ax.set_xticks(x, [f"partido {p}\napartado" for p in g.partido_apartado])
+        ax.set_xlim(-0.5, len(g) + 0.2)
+        ax.set_title(titulos.get(dec, dec))
+        ax.yaxis.grid(True)
+    axs[0].set_ylabel("puntos ganados en el partido apartado\n(frente a ByteTrack / sin unir)")
+    axs[0].set_ylim(-2, 9.5)
+    fig.suptitle("Validación cruzada por partidos: se elige con 3 partidos y se mide en el cuarto",
+                 fontsize=10.5, fontweight="bold", color=TEXTO)
+    guardar(fig, "logo_decisiones.png")
+
+
+def cada_fotograma():
+    """E22: qué pasa en cada fotograma en que el jugador está detectado. Media de clips del test independiente."""
+    filas = [("Partido 8 · antes", 34.9, 3.2), ("Partido 8 · final", 39.1, 4.6),
+             ("Partido 11 · antes", 40.4, 2.4), ("Partido 11 · final", 54.2, 5.0)]
+    fig, ax = plt.subplots(figsize=(9.2, 3.1))
+    y = np.arange(len(filas))[::-1]
+    for yi, (et, b, o) in zip(y, filas):
+        n = 100 - b - o
+        ax.barh(yi, b, color=AZUL, height=0.6)
+        ax.barh(yi, o, left=b, color=ROJO, height=0.6)
+        ax.barh(yi, n, left=b + o, color=GRIS_C, height=0.6)
+        ax.text(b / 2, yi, f"{coma(b, 1)} %", ha="center", va="center", color="white", fontsize=8.5)
+        ax.text(b + o + n / 2, yi, f"{coma(n, 1)} %", ha="center", va="center", color=TEXTO, fontsize=8.5)
+        ax.text(101, yi, f"{coma(o, 1)} % de otro", ha="left", va="center", color=ROJO, fontsize=8.5)
+    ax.set_yticks(y, [f[0] for f in filas])
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("% de los fotogramas en que el jugador está en la imagen y detectado")
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=AZUL, label="bien (verdadero positivo)"),
+                       Patch(color=ROJO, label="de otro jugador (falso positivo)"),
+                       Patch(color=GRIS_C, label="sin dato (falso negativo)")],
+              frameon=False, ncols=3, loc="upper center", bbox_to_anchor=(0.5, -0.30), fontsize=8.5)
+    ax.spines["right"].set_visible(False)
+    ax.set_title("Seguir a un jugador en el test independiente: qué damos en cada fotograma")
+    guardar(fig, "cada_fotograma.png")
+
+
+def reid_distancias():
+    """comparar_reid.py --conjunto decidir (prueba 1, 18.433 consultas en 4 partidos): medianas de distancia."""
+    # (modelo, d mismo, d compañero, d rival, AUC frente a compañero, AUC frente a rival)
+    filas = [("ResNet-18 + color\n(ImageNet)", 0.504, 0.492, 0.722, 0.479, 0.914),
+             ("DINOv2 + color\n(fundacional)", 0.561, 0.550, 0.783, 0.493, 0.887),
+             ("OSNet deportes\n(re-ID, SportsMOT)", 0.521, 0.604, 0.770, 0.687, 0.938),
+             ("OSNet fútbol\n(re-ID, SoccerNet)", 0.430, 0.545, 0.748, 0.715, 0.935)]
+    fig, ax = plt.subplots(figsize=(9, 3.6))
+    for i, (nombre, dm, dc, dr, auc_c, auc_r) in enumerate(filas[::-1]):
+        ax.plot([min(dm, dc, dr), max(dm, dc, dr)], [i, i], color=GRIS_C, lw=2, zorder=1)
+        ax.scatter(dm, i, s=80, color=AZUL, zorder=3, edgecolor="white", linewidth=1.2)
+        ax.scatter(dc, i, s=80, color=NARANJA, zorder=3, edgecolor="white", linewidth=1.2)
+        ax.scatter(dr, i, s=80, color=GRIS, zorder=3, edgecolor="white", linewidth=1.2)
+        ax.text(0.83, i, f"AUC compañero {coma(auc_c)} · rival {coma(auc_r)}", va="center", fontsize=8.5,
+                color=TEXTO)
+    ax.set_yticks(range(len(filas)), [f[0] for f in filas[::-1]], fontsize=8.5)
+    ax.set_xlim(0.38, 1.12)
+    ax.set_xlabel("distancia a la galería (mediana) · más a la izquierda = más parecido")
+    from matplotlib.lines import Line2D
+    ax.legend(handles=[Line2D([], [], marker="o", ls="", color=AZUL, label="el mismo jugador"),
+                       Line2D([], [], marker="o", ls="", color=NARANJA, label="el compañero más parecido"),
+                       Line2D([], [], marker="o", ls="", color=GRIS, label="el rival más parecido")],
+              frameon=False, ncols=3, loc="upper center", bbox_to_anchor=(0.42, -0.2), fontsize=8.5)
+    ax.set_title("¿Separa la huella al jugador de sus compañeros? (4 partidos de decidir)")
+    ax.xaxis.grid(True)
+    guardar(fig, "reid_distancias.png")
+
+
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, color_equipos, medidas_campo, suavizado, trackers, union_trozos, medicion_final):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, color_equipos, medidas_campo, suavizado, trackers, union_trozos, medicion_final, curvas_pr, logo_decisiones, cada_fotograma,
+              reid_distancias):
         f()

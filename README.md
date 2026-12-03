@@ -20,6 +20,8 @@ Vídeo ──► Fase 1: detección y seguimiento ──► posiciones.csv
 | Alex ([@alex6036](https://github.com/alex6036)) | Métricas, sprints y visualizaciones | `posiciones.csv` → `metricas.json` + figuras |
 | Pablo ([@pablousky4](https://github.com/pablousky4)) | Clips, frames marcados a mano y Fase 3 (LLM + verificador) | `metricas.json` → informe |
 
+**Todo lo usado, explicado con el temario de la asignatura (ML y redes neuronales):** [`docs/memoria_final.md`](docs/memoria_final.md).
+
 **Qué se ha hecho, por qué, con qué resultados y qué decisiones se han tomado:** [`docs/bitacora.md`](docs/bitacora.md)
 (con diagramas y evidencias). Las cifras de evaluación para la memoria: [`docs/memoria_evaluacion.md`](docs/memoria_evaluacion.md).
 

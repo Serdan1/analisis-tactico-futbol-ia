@@ -5,6 +5,9 @@
 > para seguir (y por qué). Sirve para la memoria, para la defensa y para que Alex y Pablo sepan de dónde sale cada
 > cosa. Se actualiza en cada paso.
 >
+> **Todo lo usado, explicado con el temario del curso** (qué es, para qué sirve, cómo lo usamos, qué nos aportó y
+> qué descartamos): [`memoria_final.md`](memoria_final.md).
+>
 > Las cifras detalladas y las tablas por clip están en [`memoria_evaluacion.md`](memoria_evaluacion.md),
 > [`evaluacion_clips.md`](evaluacion_clips.md) y [`mejoras_diciembre.md`](mejoras_diciembre.md).
 > Las gráficas de resultados se rehacen con `python tools/figuras_bitacora.py`.
@@ -40,6 +43,7 @@
    - [E20 · Probar otros trackers (#16)](#e20--probar-otros-trackers-16)
    - [E21 · Unir los trozos de cada jugador (punto 3)](#e21--unir-los-trozos-de-cada-jugador-punto-3)
    - [E22 · Medición final (punto 4)](#e22--medición-final-punto-4)
+   - [E23 · Validación cruzada por partidos de las últimas decisiones](#e23--validación-cruzada-por-partidos-de-las-últimas-decisiones)
 4. [Metodología: cómo evitamos engañarnos](#4-metodología-cómo-evitamos-engañarnos)
 5. [Registro de decisiones](#5-registro-de-decisiones)
 6. [Lo que no hemos logrado (todavía)](#6-lo-que-no-hemos-logrado-todavía)
@@ -1213,6 +1217,35 @@ orientativa. El sin dorsal pasa de 21,4 a 31,2 sobre todo por AssA (mantener el 
 **🔀 Decisión: no se toca nada.** Es la medición final apuntada antes (4.4, fila 5); estos son los números que se
 presentan.
 
+### E23 · Validación cruzada por partidos de las últimas decisiones
+
+**Por qué.** Al relacionar el proyecto con el temario (Tema 5 de ML, *Grouped Cross-Validation*), faltaba una
+comprobación: ¿la **regla** con la que elegimos tracker (D26) y unión de trozos (D28) habría elegido bien en un partido
+que no participó en la elección?
+
+**Qué hicimos** (`tools/validacion_cruzada_partidos.py`, sin repetir nada pesado: usa las tablas por clip de
+`comparar_trackers.py` y `ajustar_union.py`). *Leave-One-Group-Out* con los 4 partidos de decidir: se aplica la misma
+regla con 3 partidos ("mejor en 3 de 4" pasa a "mejor en 2 de 3") y se mide lo elegido en el cuarto.
+
+![Validación cruzada por partidos](figuras/logo_decisiones.png)
+
+| Decisión | Ganancia en el partido apartado | Media ± σ_CV | Elegido en cada iteración |
+|---|---|---|---|
+| D26 · tracker | +5,3 · +4,0 · +3,5 · +6,0 | **+4,7 ± 1,0** | McByte, BoT-SORT, BoT-SORT, McByte |
+| D28 · unir trozos | +5,9 · +0,6 · 0,0 · +2,3 | **+2,2 ± 2,3** | τ 0,35 sin límite · τ 0,25 sin límite · sin unir · τ 0,35 hasta 3 s |
+
+**Lo que enseña:**
+- ✅ **D26 es robusta**: con cualquier partido apartado, la regla elige un tracker que compensa el movimiento de la
+  cámara y gana 3,5-6 puntos. McByte y BoT-SORT se alternan: la diferencia entre ellos es pequeña (ya se vio en E20).
+- ⚠️ **D28 ayuda de media (+2,2), pero su ajuste fino no está determinado con 4 partidos**: el τ elegido cambia en
+  cada iteración y en un partido no gana nada. Unir trozos es útil; el valor 0,35 no es "el bueno", es el que eligió
+  la regla con estos datos.
+- σ_CV describe variabilidad entre partidos, no es un intervalo de confianza (las iteraciones comparten partidos).
+
+**No cambia nada**: se hizo después de la medición final, solo con los partidos de decidir y sin tocar el test. Queda
+como evidencia de qué decisiones son sólidas y cuáles dependen de los datos. La explicación con el temario está en
+[`memoria_final.md`](memoria_final.md), sección 3.5.7.
+
 ### Plan hasta la presentación (17 de diciembre)
 
 ```mermaid
@@ -1464,5 +1497,6 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Color del torso para los equipos | `python tools/comparar_color_equipos.py` | `outputs/color_equipos_por_*.csv` |
 | Comparar trackers | `python tools/comparar_trackers.py --detectar` · `--huellas` · (sin nada) | `outputs/trackers/` |
 | Unir trozos de cada jugador | `python tools/ajustar_union.py` | `outputs/reid/mcbyte/union*.csv` |
-| Pruebas automáticas | `python -m pytest -q tests` | 62 pruebas |
+| Validación cruzada por partidos (D26, D28) | `python tools/validacion_cruzada_partidos.py` | `docs/datos/logo_decisiones.csv` |
+| Pruebas automáticas | `python -m pytest -q tests` | 65 pruebas |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |
