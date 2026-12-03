@@ -115,6 +115,13 @@ def procesar_video(video, device="cuda", imgsz=1280, confianza_min=0.5, usar_ran
                                    fps / paso, (info.width, info.height))
 
     half = bool(rapido) and str(device).startswith("cuda")
+    if half:      # Ultralytics avisa en cada fotograma de que 'half' cambiará de nombre: se silencia ese aviso
+        import logging
+
+        class _SinAvisoHalf(logging.Filter):
+            def filter(self, r):
+                return "'half' is deprecated" not in r.getMessage()
+        logging.getLogger("ultralytics").addFilter(_SinAvisoHalf())
     frames = sv.get_video_frames_generator(str(video), stride=paso, start=inicio)
     if rapido:
         frames = en_segundo_plano(frames)    # decodificar el siguiente fotograma mientras la GPU trabaja
