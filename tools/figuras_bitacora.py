@@ -387,7 +387,29 @@ def union_trozos():
     guardar(fig, "union_trozos.png")
 
 
+def medicion_final():
+    """E22: test independiente (partidos 8 y 11), antes (mirada 4) y ahora (sistema final). Media de los clips."""
+    grupos = ["Partido 8\n(19 clips)", "Partido 11\n(14 clips, otro estadio)", "Los dos\n(33 clips)"]
+    antes_bien, antes_otro = [34.9, 40.4, 37.3], [3.2, 2.4, 2.9]
+    ahora_bien, ahora_otro = [39.1, 54.2, 45.5], [4.6, 5.0, 4.8]
+    x = np.arange(len(grupos)); w = 0.36
+    fig, ax = plt.subplots(figsize=(8, 4))
+    b1 = ax.bar(x - w / 2 - 0.01, antes_bien, w, color=GRIS, label="antes (ByteTrack, sin unir; mirada 4)")
+    b2 = ax.bar(x + w / 2 + 0.01, ahora_bien, w, color=NARANJA, label="sistema final (McByte, D27, unión D28)")
+    for barras, otros in ((b1, antes_otro), (b2, ahora_otro)):
+        for r, b, o in zip(barras, [r.get_height() for r in barras], otros):
+            ax.text(r.get_x() + r.get_width() / 2, b + 0.8, f"{coma(b, 1)} %\n({coma(o, 1)} % otro)",
+                    ha="center", fontsize=8, color=TEXTO)
+    ax.set_xticks(x, grupos)
+    ax.set_ylim(0, 64)
+    ax.set_ylabel("tiempo con la posición correcta (%)")
+    ax.set_title("Medición final en partidos no usados para decidir: seguir a un jugador")
+    ax.yaxis.grid(True)
+    ax.legend(frameon=False, loc="upper left", fontsize=8.5)
+    guardar(fig, "medicion_final.png")
+
+
 if __name__ == "__main__":
     SALIDA.mkdir(parents=True, exist_ok=True)
-    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, color_equipos, medidas_campo, suavizado, trackers, union_trozos):
+    for f in (diagnostico, camino_error, seguidor_modos, reid_prueba1, reid_prueba2, ajuste_seguidor, test_final_reid, mas_estadios, curvas_entrenamiento, color_equipos, medidas_campo, suavizado, trackers, union_trozos, medicion_final):
         f()

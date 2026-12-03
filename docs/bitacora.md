@@ -1166,7 +1166,52 @@ OSNet fútbol) seguía bien al jugador el 40,0 % del tiempo con un 4,1 % de otro
 de E20 y E21 subieron esa cifra de 39,7 % a 48,1 %. Si el test se parece, todo bien; si sale mucho menos, es que
 nos sobreajustamos a "decidir", y así se contará.
 
-**Resultados.** Pendiente.
+**Resultados** (3 de diciembre; 33 clips: 19 del partido 8 y 14 del partido 11; media de los clips):
+
+![Medición final](figuras/medicion_final.png)
+
+| | Partido 8 | Partido 11 (otro estadio) | Los dos |
+|---|---|---|---|
+| Error mediano de posición (mediana de clips) | 0,95 m | 2,21 m | 1,65 m |
+| **Seguidor: bien** · antes (mirada 4) → ahora | 34,9 → **39,1 %** | 40,4 → **54,2 %** | 37,3 → **45,5 %** |
+| Seguidor: de otro jugador · antes → ahora | 3,2 → 4,6 % | 2,4 → 5,0 % | 2,9 → 4,8 % |
+| Solo con el número (ya unido): bien · antes → ahora | 28,0 → 37,6 % | 46,7 → 59,5 % | 35,9 → 46,9 % |
+| Solo con el número: de otro jugador | 3,8 % | 7,5 % | 5,4 % |
+| Cambios de número por jugador (30 s) | 4,45 | 3,51 | 4,05 |
+| Equipos | 98,7 % | 99,4 % | 99,0 % |
+| Sentido de ataque | | | 27 de 33 clips |
+
+"Antes" es la media de los mismos 33 clips en la mirada 4 (E18: ByteTrack, OSNet fútbol, sin unir).
+
+| GS-HOTA (evaluador oficial) | Oficial (con dorsal) | Sin dorsal | Solo campo |
+|---|---|---|---|
+| Test antiguo (E11, 39 clips con 6 del partido 7) | 11,1 | 21,4 | — |
+| **Sistema final (33 clips, partidos 8 y 11)** | **14,5** | **31,2** | **37,1** |
+| Sistema base de SoccerNet (con dorsal) | 22,3 | — | — |
+
+Los dos GS-HOTA no son exactamente los mismos clips (el antiguo incluía 6 del partido 7), así que la comparación es
+orientativa. El sin dorsal pasa de 21,4 a 31,2 sobre todo por AssA (mantener el número): eso es McByte + la unión.
+
+**Lo que dice:**
+- ✅ **No nos sobreajustamos a "decidir".** En decidir los cambios de E20 y E21 subieron el seguidor 8,4 puntos
+  (39,7 → 48,1 %); en partidos que no se usaron para nada lo suben **8,2** (37,3 → 45,5 %). Y mejora en los dos.
+- ✅ **El número del tracker ya es útil por sí solo:** pasa de 35,9 a 46,9 % bien. Es lo que usan las métricas de
+  Alex y el informe de Pablo, así que también ganan ellos.
+- ✅ Equipos (99 %) y error de posición se mantienen: no se ha estropeado nada de lo que ya funcionaba.
+- ⚠️ **Más aciertos a cambio de algo más de errores:** las posiciones de otro jugador suben de 2,9 a 4,8 %
+  (precisión del 92,8 % al 90,5 %). Es lo mismo que pasó en decidir (4,4 → 4,8 %) y queda por debajo del 5 %
+  que fijamos, pero es el precio del cambio y se dice.
+- ⚠️ **Como en decidir, seguir solo con el número acierta algo más que el seguidor (46,9 frente a 45,5 %) pero se
+  equivoca más (5,4 frente a 4,8 %).** El seguidor actúa de freno: es la opción prudente para seguir a un jugador.
+- ❌ **Mucha diferencia entre clips:** del 9,5 % (SNGS-138, homografía mala: 4,5 m de error) al 86,9 % (SNGS-188).
+  La media esconde clips donde el sistema casi no sirve; los peores coinciden con error de posición alto o con
+  muchas oclusiones.
+- ❌ **Con dos partidos no hay intervalo de confianza que valga** (4.6): damos el resultado de cada partido.
+- ❌ **La métrica oficial sigue por debajo del sistema base** (14,5 frente a 22,3) porque no leemos dorsales (E16);
+  sin contar el dorsal, 31,2.
+
+**🔀 Decisión: no se toca nada.** Es la medición final apuntada antes (4.4, fila 5); estos son los números que se
+presentan.
 
 ### Plan hasta la presentación (17 de diciembre)
 
@@ -1253,7 +1298,7 @@ Cada vez que se mira el test se pierde un poco de su independencia. La regla es 
 | 2 | Seguidor con OSNet fútbol (E15) | No: elegido con el ajuste en validación |
 | 3 | Error de posición con el modelo de más estadios (E18) | No: la decisión se tomó con los 10 clips de validación |
 | 4 | Sistema entero con el modelo de más estadios (E18) | No: el modelo se eligió con la validación. Sirvió para descartar una hipótesis (E15), no para ajustar |
-| 5 | **Medición final** (E22), apuntada aquí el 2 de diciembre ANTES de ejecutarla. Sistema congelado: puntos v2, tracker McByte (D26), OSNet deportes (D25), seguidor D27, unión de trozos D28, color `hs` (D24), sin dorsales. Solo los partidos 8 y 11 (`test_independiente`, 39 clips), resultados por partido y GS-HOTA | No, y no se tocará nada después: lo que salga es lo que se presenta |
+| 5 | **Medición final** (E22), apuntada aquí el 2 de diciembre ANTES de ejecutarla. Sistema congelado: puntos v2, tracker McByte (D26), OSNet deportes (D25), seguidor D27, unión de trozos D28, color `hs` (D24), sin dorsales. Solo los partidos 8 y 11 (`test_independiente`; al apuntarlo escribimos "39 clips" por error: son 33, porque los otros 6 de nuestro test antiguo son del partido 7), resultados por partido y GS-HOTA | No, y no se tocará nada después: lo que salga es lo que se presenta |
 
 Como el test se ha mirado varias veces, **la medición definitiva se hará una sola vez al final**, con todo congelado
 (modelo de puntos, re-ID, seguidor, dorsales) y apuntado aquí antes de ejecutarla. Y además (ver 4.5) solo con los
@@ -1393,7 +1438,7 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Seguir a un jugador todo el tiempo | Decidir (4 partidos): 48,1 % bien (al principio 39,7 %) | Solo se unen ~6 de ~80 cortes por clip: la apariencia no distingue bien a compañeros con la misma camiseta | Dorsales (E16) u otra pista que no sea la apariencia |
 | Generalizar a todos los estadios | 2,2 m en el estadio con pista de atletismo (antes 4,4 m; el resto 0,9 m) | El modelo de puntos aún vio pocos estadios así | Más datos de otras ligas; usar también las líneas del campo |
 | Re-identificación en ese estadio | 40,4 % frente a 46,7 % del tracker solo | Causa abierta: no es la posición (E18); quizá la imagen o el tau | Dorsales (E16); estudiarlo sin usar el test |
-| Métrica oficial completa | GS-HOTA 11,1 (base 22,3) | No leemos dorsales | E16 |
+| Métrica oficial completa | GS-HOTA 14,5 en la medición final (base 22,3); 31,2 sin dorsal | No leemos dorsales | E16, E22 |
 | Sentido de ataque sin portero | 28 de 39 | Por el centro del equipo es poco fiable | Se puede forzar a mano |
 | Detectar a todos | 72-88 % de las personas | El detector de jugadores no se ha reentrenado | Trabajo futuro |
 | Tiempo real | ~4,5 min por 30 s | Modelos grandes en una GPU de portátil | Trabajo futuro |
