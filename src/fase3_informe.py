@@ -26,6 +26,10 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
+# Por debajo de este % de fotogramas válidos el prompt obliga a avisar de que las métricas son parciales.
+UMBRAL_AVISO_PCT = 80
+
+
 def construir_prompt(metricas: dict) -> str:
     """Construye el prompt a partir del JSON generado por la Fase 2."""
     if not isinstance(metricas, dict):
@@ -42,9 +46,9 @@ def construir_prompt(metricas: dict) -> str:
 
     pct = metricas.get("frames_validos_pct")
     aviso = ""
-    if isinstance(pct, (int, float)) and pct < 80:
+    if isinstance(pct, (int, float)) and pct < UMBRAL_AVISO_PCT:
         aviso = (
-            "AVISO OBLIGATORIO: menos del 80 % de fotogramas válidos. "
+            f"AVISO OBLIGATORIO: menos del {UMBRAL_AVISO_PCT} % de fotogramas válidos. "
             "Indica que las métricas son parciales y deben interpretarse con cautela."
         )
 
@@ -301,4 +305,5 @@ def informe_completo(metricas: dict) -> tuple[str, list]:
     """
     prompt = construir_prompt(metricas)
     texto = generar_informe(prompt)
-    return texto, verificar_cifras(texto, metricas)
+    # El umbral del aviso lo pone el propio prompt: citarlo no es inventar una cifra.
+    return texto, verificar_cifras(texto, dict(metricas, umbral_aviso_pct=UMBRAL_AVISO_PCT))
