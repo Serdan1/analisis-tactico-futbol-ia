@@ -45,6 +45,7 @@
    - [E22 · Medición final (punto 4)](#e22--medición-final-punto-4)
    - [E23 · Validación cruzada por partidos de las últimas decisiones](#e23--validación-cruzada-por-partidos-de-las-últimas-decisiones)
    - [E24 · Primera prueba con un vídeo largo y umbral de cortes](#e24--primera-prueba-con-un-vídeo-largo-y-umbral-de-cortes)
+   - [E25 · Ensayo de la demo y fallos que encontró](#e25--ensayo-de-la-demo-y-fallos-que-encontró)
 4. [Metodología: cómo evitamos engañarnos](#4-metodología-cómo-evitamos-engañarnos)
 5. [Registro de decisiones](#5-registro-de-decisiones)
 6. [Lo que no hemos logrado (todavía)](#6-lo-que-no-hemos-logrado-todavía)
@@ -1344,6 +1345,36 @@ retrasa (quedarían documentados como "probado hasta aquí").
 
 ---
 
+### E25 · Ensayo de la demo y fallos que encontró
+
+**Qué:** ensayar en el portátil la demo de la presentación (`docs/guia_demo.md`) sobre el clip de desarrollo
+`2e57b9_0`: fases 1-3 antes (`--desde video --hasta equipos --rapido`) y en directo
+`--clic --desde jugador`, eligiendo al jugador 5 (blanco).
+
+| Medida | Valor |
+|---|---|
+| Fases 1-3 (YOLO, huellas, equipos) | 153 s (98 + 50 + 4) |
+| Homografía válida | 100 % de los fotogramas · 29 tracks · 0 uniones |
+| Jugador 5 localizado | 99,3 % de los fotogramas · 0 cambios de número |
+| Fases 5-7 en directo | 68-74 s, de ellos ~55-64 s el informe (Llama 3.1 no cabe entero en 4 GB de GPU) |
+
+**Fallos encontrados y corregidos** (el ensayo sirvió de prueba de sistema):
+
+1. **Falso aviso del verificador `[1.0]`.** Contaba los artículos «un», «una», «uno» como la cifra 1. Ahora,
+   solos, no cuentan; «veinticinco» se sigue leyendo. → `tests/test_verificador.py`.
+2. **El informe decía «no se disponen de datos sobre los sprints»** cuando la lista estaba vacía (0 sprints).
+   Se aclara en la regla 7 del prompt.
+3. **Al aclararlo, el informe citó «25 km/h durante 1 segundo» y el verificador lo marcó** (`[25.0, 1.0]`):
+   esas cifras no estaban en el JSON. Bien detectado; la solución correcta es que `metricas.json` lleve
+   `criterio_sprint` (25 km/h, 1 s), no relajar el verificador. Tercer ensayo: **sin avisos**.
+4. `resumen.json` conservaba el error de Ollama de un intento anterior y quedaba un `prompt.txt` viejo: se limpian.
+
+**Visto y no corregido:** la curva de velocidad tiene picos no físicos (la posición salta hasta 3 m entre
+fotogramas; el suavizado de 1 s no lo quita del todo, y un trozo de 3 fotogramas tras perder al jugador casi
+no se suaviza). Es la limitación de la sección 6; en la demo se enseñan trayectoria, mapa de calor y zonas.
+El texto del LLM incluye alguna interpretación sin respaldo («estrategia defensiva»): el verificador
+comprueba cifras, no opiniones.
+
 ## 4. Metodología: cómo evitamos engañarnos
 
 Un modelo puede parecer bueno sin serlo de tres maneras. Cada una se vigila de forma distinta.
@@ -1582,5 +1613,6 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Validación cruzada por partidos (D26, D28) | `python tools/validacion_cruzada_partidos.py` | `docs/datos/logo_decisiones.csv` |
 | Vídeo largo para la demo (clips de un partido unidos) | `python tools/unir_clips.py --partido 8` | `data/videos/` (no se sube) |
 | Umbral de cortes de cámara | `python tools/ajustar_cortes.py` · `--medir UMBRAL` | `outputs/cortes_distancias_*.csv` |
-| Pruebas automáticas | `python -m pytest -q tests` | 69 pruebas |
+| Pruebas automáticas | `python -m pytest -q tests` | 73 pruebas |
+| Demo de la presentación | ver `docs/guia_demo.md` | `outputs/2e57b9_0/` |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |
