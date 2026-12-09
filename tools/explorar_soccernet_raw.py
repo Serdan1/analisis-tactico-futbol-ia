@@ -76,7 +76,7 @@ def extraer(nombre):
     if info.flag_bits & 0x1:
         import getpass
         z.setpassword(getpass.getpass("Contraseña del zip (no se guarda): ").encode())
-    destino = DESTINO / Path(nombre).name
+    destino = DESTINO / ("sn_raw_" + "_".join(Path(nombre).parts[-2:]))   # single_camera/9/2.mkv -> sn_raw_9_2.mkv
     print(f"Bajando {nombre} ({_gb(info.file_size)}) → {destino}")
     hecho = 0
     with z.open(info) as src, open(destino, "wb") as dst:
