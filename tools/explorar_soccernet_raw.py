@@ -94,7 +94,7 @@ def cortar(video, desde_min, minutos):
     total = cap.get(cv2.CAP_PROP_FRAME_COUNT) / fps / 60
     w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     print(f"{video}: {total:.1f} min · {w}x{h} · {fps:.0f} fps")
-    destino = Path(video).with_name(f"{Path(video).stem}_{minutos}min.mp4")
+    destino = Path(video).with_name(f"{Path(video).stem}_{minutos:g}min.mp4")      # 1.0 -> "1min"
     cap.set(cv2.CAP_PROP_POS_FRAMES, int(desde_min * 60 * fps))
     out = cv2.VideoWriter(str(destino), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
     n = int(minutos * 60 * fps)
