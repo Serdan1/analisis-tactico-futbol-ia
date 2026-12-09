@@ -33,9 +33,9 @@ flowchart TB
 
 | Archivo en `outputs/2e57b9_0/` | Qué es | Quién lo enseña |
 |---|---|---|
-| `posiciones_todos.csv` | todas las personas, fotograma a fotograma, en metros | Dani |
-| `equipos.csv` | a qué equipo pertenece cada número | Dani |
-| `posiciones.csv` | **el jugador elegido**: frame, x, y en metros | Dani |
+| `posiciones_todos.csv` | todas las personas, fotograma a fotograma, en metros | Daniel |
+| `equipos.csv` | a qué equipo pertenece cada número | Daniel |
+| `posiciones.csv` | **el jugador elegido**: frame, x, y en metros | Daniel |
 | `metricas.json` | distancia, velocidades, sprints, zonas… | Alex |
 | `figuras/*.png` | trayectoria, mapa de calor, zonas, velocidad… | Alex |
 | `informe.md` | el informe escrito por el modelo de lenguaje | Pablo |
@@ -94,9 +94,9 @@ no sirve, porque en la demo se cambia de ventana). Guárdalo como `demo_respaldo
 
 | Tiempo | Quién | Qué se hace | Qué se dice |
 |---|---|---|---|
-| 0:00 | Dani | Escribe el comando (abajo) y pulsa Enter | «Este clip de 30 s ya lo hemos pasado por YOLO, porque la detección tarda unos 3 minutos. Ahora elijo al jugador.» |
-| 0:15 | Dani | Se abre el primer fotograma: **clic** sobre un jugador (se marca en verde) y **Enter** | «Le hago clic y el sistema lo seguirá todo el clip, aunque el tracker le cambie el número.» |
-| 0:30 | Dani | En la consola salen las fases 5 y 6 (unos 15 s) | «Aquí calcula su posición en metros en cada fotograma: es posiciones.csv.» |
+| 0:00 | Daniel | Escribe el comando (abajo) y pulsa Enter | «Este clip de 30 s ya lo hemos pasado por YOLO, porque la detección tarda unos 3 minutos. Ahora elijo al jugador.» |
+| 0:15 | Daniel | Se abre el primer fotograma: **clic** sobre un jugador (se marca en verde) y **Enter** | «Le hago clic y el sistema lo seguirá todo el clip, aunque el tracker le cambie el número.» |
+| 0:30 | Daniel | En la consola salen las fases 5 y 6 (unos 15 s) | «Aquí calcula su posición en metros en cada fotograma: es posiciones.csv.» |
 | 0:45 | Alex | **Mientras la fase 7 trabaja** (el informe tarda ~55 s), abre `figuras\trayectoria.png`, `heatmap.png` y `zonas.png` | «Las figuras ya están: por dónde se ha movido, dónde ha estado más tiempo y qué % del tiempo en cada zona.» |
 | 1:40 | Pablo | Cuando sale `Informe guardado`, abre `informe.md` | «Este es el informe que escribe Llama 3.1 en local. Solo puede usar los números de metricas.json, y el verificador ha comprobado cada cifra: no ha salido ningún aviso.» |
 

@@ -1,4 +1,4 @@
-# Bitácora del proyecto · parte de Dani (vídeo → posiciones del jugador)
+# Bitácora del proyecto · parte de Daniel (vídeo → posiciones del jugador)
 
 > **Qué es este documento.** El registro de todo lo que se ha hecho en la parte de visión del proyecto: en cada
 > etapa, **por qué** se hizo, **qué** se hizo, **qué evidencia** hay, **qué se logró y qué no**, y **qué se decidió**
@@ -59,7 +59,7 @@
 ```mermaid
 flowchart LR
     V["🎥 Vídeo de TV"] --> F1
-    subgraph DANI["Parte de Dani: vídeo → posiciones"]
+    subgraph DANI["Parte de Daniel: vídeo → posiciones"]
         F1["1 · video<br/>YOLO + ByteTrack<br/>+ homografía"] --> F2["2 · huellas<br/>ResNet / OSNet<br/>+ color del torso"]
         F2 --> F3["3 · equipos<br/>K-Means → KNN<br/>+ sentido de ataque"]
         F3 --> F4["4 · dorsales<br/>lector de dorsales<br/>(si hay modelo)"]
@@ -72,12 +72,12 @@ flowchart LR
 
 Cada fase guarda su resultado en `outputs/<clip>/` y la siguiente lo lee. Así se puede repetir solo una parte
 (`--desde jugador` para probar otro jugador sin volver a pasar YOLO, que es lo lento). El contrato entre las tres
-partes son dos ficheros: `posiciones.csv` (de Dani a Alex) y `metricas.json` (de Alex a Pablo), descritos en
+partes son dos ficheros: `posiciones.csv` (de Daniel a Alex) y `metricas.json` (de Alex a Pablo), descritos en
 [`formatos.md`](formatos.md).
 
 ![Imagen de la cámara y los mismos jugadores en el campo, en metros](figuras/pixel_a_metros.png)
 
-*Lo que hace la parte de Dani, en un fotograma del clip de desarrollo: de la imagen de la cámara (izquierda) a la
+*Lo que hace la parte de Daniel, en un fotograma del clip de desarrollo: de la imagen de la cámara (izquierda) a la
 posición de cada jugador en el campo en metros (derecha).*
 
 **Por qué el error en metros importa tanto.** El informe final se construye sobre la posición en metros. Si la
@@ -281,7 +281,7 @@ usar sus propuestas más seguras para entrenar un clasificador da un resultado e
 
 ### E6 · ¿Funciona fuera del clip de desarrollo?
 
-**Por qué.** *Pregunta de Dani:* "¿no es muy osado decir que esto está bien montado con un solo clip?". Tenía razón:
+**Por qué.** *Pregunta de Daniel:* "¿no es muy osado decir que esto está bien montado con un solo clip?". Tenía razón:
 todo se había ajustado mirando `2e57b9_0`, así que esos números están a nuestro favor.
 
 **Qué hicimos.** Pasar otro clip (`08fd33_0`, otro partido) **sin tocar ningún parámetro**.
@@ -475,7 +475,7 @@ abierto y sabemos qué falla, cuánto y por qué. Ver [`memoria_evaluacion.md`, 
 
 ### E12 · No todos los campos miden 105 × 68
 
-**Por qué.** *Pregunta de Dani:* "¿tenemos en cuenta que cada campo puede medir distinto?". No: la plantilla suponía
+**Por qué.** *Pregunta de Daniel:* "¿tenemos en cuenta que cada campo puede medir distinto?". No: la plantilla suponía
 105 × 68 m. Las Reglas de Juego permiten otras medidas y **las áreas miden siempre lo mismo**, así que con la medida
 equivocada los puntos de las áreas y los de las bandas no encajan y la homografía se deforma.
 
@@ -508,7 +508,7 @@ Ollama está abierto; si no, guarda el texto que se le mandaría en `prompt.txt`
 
 ### E14 · Cómo demostrar que funciona (la demo)
 
-**Propuesta de Dani:** subir un vídeo de ~15 min y sacar el informe del jugador elegido.
+**Propuesta de Daniel:** subir un vídeo de ~15 min y sacar el informe del jugador elegido.
 
 **Por qué no funcionaría todavía:**
 
@@ -1437,7 +1437,7 @@ flowchart TB
 | **Nuestra validación**: SNGS-116 a 125 (del split test) | **Decidir**: modelo, inliers, seguidor, tau, OSNet | Dar la cifra final |
 | **Nuestro test final**: los otros 39 clips del split test | **Medir** la configuración ya elegida | Elegir nada |
 
-### 4.2 Sobreajuste del modelo (el riesgo que preguntaba Dani)
+### 4.2 Sobreajuste del modelo (el riesgo que preguntaba Daniel)
 
 ![Curvas de entrenamiento](figuras/curvas_entrenamiento.png)
 
