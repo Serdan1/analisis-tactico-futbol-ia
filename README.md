@@ -75,19 +75,19 @@ Al final se escribe `resumen.json` con lo más importante de la ejecución.
 ```
 ├── main.py                    # ejecuta todo el sistema
 ├── src/
-│   ├── posiciones.py          # vídeo → posiciones en metros de todos (YOLO, tracker, homografía)   (Dani)
-│   ├── fase2_homografia.py    # 32 puntos del campo, homografía + RANSAC, píxeles → metros        (Dani)
-│   ├── trackers_mot.py        # los 6 trackers comparados; McByte por defecto                       (Dani)
-│   ├── planos.py              # cortes de cámara y planos no tácticos                               (Dani)
-│   ├── reid_modelos.py        # OSNet, ResNet-18 y DINOv2; τ y reglas del seguidor                  (Dani)
-│   ├── unir_trozos.py         # unir los trozos de trayectoria del mismo jugador                    (Dani)
-│   ├── fase1_equipos.py       # equipos (K-Means + KNN) y sentido de ataque                         (Dani)
-│   ├── fase1_tracking.py      # elegir al jugador con un clic y seguirlo (galería + τ)              (Dani)
-│   ├── dorsales.py            # lector de dorsales (preparado, sin entrenar)                        (Dani)
-│   ├── evaluacion_soccernet.py, exportar_gsr.py  # medir con la verdad de SoccerNet                (Dani)
-│   ├── fase2_metricas.py      # distancia, velocidad, sprints, zonas, área                         (Alex)
-│   ├── visualizaciones.py     # las 6 figuras                                                      (Alex)
-│   ├── fase3_informe.py       # prompt, llamada al LLM y verificador de cifras                     (Pablo)
+│   ├── posiciones.py          # vídeo → posiciones en metros de todos (YOLO, tracker, homografía)
+│   ├── fase2_homografia.py    # 32 puntos del campo, homografía + RANSAC, píxeles → metros
+│   ├── trackers_mot.py        # los 6 trackers comparados; McByte por defecto
+│   ├── planos.py              # cortes de cámara y planos no tácticos
+│   ├── reid_modelos.py        # OSNet, ResNet-18 y DINOv2; τ y reglas del seguidor
+│   ├── unir_trozos.py         # unir los trozos de trayectoria del mismo jugador
+│   ├── fase1_equipos.py       # equipos (K-Means + KNN) y sentido de ataque
+│   ├── fase1_tracking.py      # elegir al jugador con un clic y seguirlo (galería + τ)
+│   ├── dorsales.py            # lector de dorsales (preparado, sin entrenar)
+│   ├── evaluacion_soccernet.py, exportar_gsr.py  # medir con la verdad de SoccerNet
+│   ├── fase2_metricas.py      # distancia, velocidad, sprints, zonas, área
+│   ├── visualizaciones.py     # las 6 figuras
+│   ├── fase3_informe.py       # prompt, llamada al LLM y verificador de cifras
 │   └── utils.py
 ├── tools/                     # experimentos y utilidades (evaluar, comparar trackers, revisar la re-ID…)
 ├── tests/                     # 76 pruebas automáticas (python -m pytest -q tests)
