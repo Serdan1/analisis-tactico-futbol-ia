@@ -75,9 +75,10 @@ Si `llama3.1` no aparece: `ollama pull llama3.1` (descarga de unos 5 GB; hacerlo
 
 **Paso C. Ensayar la demo completa** (sección 3) al menos **dos veces**, cronometrando.
 
-**Paso D. Grabar el vídeo de respaldo** mientras se ensaya: `Win + Alt + R` empieza y para la grabación
-(Xbox Game Bar de Windows; se guarda en `Vídeos\Capturas`). Graba la ventana de PowerShell, el clic y
-la apertura de las figuras y del informe. Ponle de nombre `demo_respaldo.mp4` y déjalo en el escritorio.
+**Paso D. Grabar el vídeo de respaldo** mientras se ensaya, con la Herramienta Recortes de Windows 11
+(`Win + Shift + R`, se elige la pantalla entera). Graba toda la pantalla, así que salen PowerShell, la
+ventana del clic, las figuras y el informe. (La barra de juegos, `Win + Alt + R`, solo graba una ventana:
+no sirve, porque en la demo se cambia de ventana). Guárdalo como `demo_respaldo.mp4` en el escritorio.
 **No se sube a GitHub** (sale el clip de Roboflow).
 
 **Paso E. Dejar preparado lo que se va a abrir**, para no buscar carpetas delante del profesor:
