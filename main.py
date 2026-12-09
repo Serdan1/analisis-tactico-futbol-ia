@@ -212,6 +212,12 @@ def fase_jugador(a, salida):
     modelo_reid = modelo_de_huellas(salida)
     reglas = reglas_para(a, salida)
     tau = reglas.pop("tau")
+    equipo_track = None
+    if a.recuperar:                  # EXPERIMENTAL: vídeo largo de una sola cámara (E26)
+        reglas["max_hueco_s"] = None
+        equipo_track = eq.dropna(subset=["equipo"]).groupby("track_id").equipo.agg(lambda s: s.mode().iat[0]).to_dict()
+        print("  ⚠ EXPERIMENTAL (--recuperar): se recupera al jugador aunque lleve mucho tiempo fuera de la imagen,"
+              " solo entre los de su equipo. No está medido: revisa las recuperaciones con tools/revisar_reid.py")
     print(f"  Huellas: {modelo_reid} · tau {tau:.3f} · "
           + ("sin límite de tiempo perdido" if reglas["max_hueco_s"] is None
              else f"no se recupera tras {reglas['max_hueco_s']} s perdido"))
@@ -225,7 +231,12 @@ def fase_jugador(a, salida):
             print(f"  Su dorsal: {dorsales[track_id]} (se usará para recuperarlo si se pierde)")
         else:
             print("  No se ha podido leer su dorsal: se sigue solo por apariencia")
-    seg = seguir_jugador(todos, embs, track_id, tau, frame_inicio=a.frame_inicio, dorsales=dorsales, **reglas)
+    seg = seguir_jugador(todos, embs, track_id, tau, frame_inicio=a.frame_inicio, dorsales=dorsales,
+                         equipo_track=equipo_track, **reglas)
+    seg.to_csv(salida / "seguidor.csv", index=False)          # detalle para revisar la re-identificación
+    recuperaciones = int(((seg.valido == 1) & (seg.hueco_s > 2.0)).sum())
+    if a.recuperar:
+        print(f"  Recuperaciones tras más de 2 s sin verlo: {recuperaciones}")
     cambios = seg[seg.cambio_id == 1]
     for r in cambios.itertuples():
         motivo = " (por su dorsal)" if getattr(r, "por_dorsal", 0) else ""
@@ -258,7 +269,8 @@ def fase_jugador(a, salida):
         print("  ⚠ Se le ve en menos de la mitad del clip: las métricas serán poco fiables.")
     return dict(jugador={"id": int(track_id), "equipo": equipo, "rol": a.rol},
                 ataca_izquierda=bool(ataca_izq), origen_sentido=origen,
-                frames_validos_pct=round(100 * pct, 1), cambios_de_numero=int(len(cambios)))
+                frames_validos_pct=round(100 * pct, 1), cambios_de_numero=int(len(cambios)),
+                recuperar_experimental=bool(a.recuperar), recuperaciones=recuperaciones)
 
 
 def fase_metricas(a, salida, resumen):
@@ -343,6 +355,9 @@ def main(argv=None):
                     choices=["bytetrack", "bytetrack_90", "ocsort", "botsort", "cbiou", "mcbyte"],
                     help="tracker de la fase vídeo. Por defecto McByte (compensa el movimiento de la cámara): "
                          "elegido en 4 partidos (docs/bitacora.md, E20, D26)")
+    ap.add_argument("--recuperar", action="store_true",
+                    help="EXPERIMENTAL: recuperar al jugador aunque lleve mucho tiempo fuera de la imagen "
+                         "(vídeo largo de una sola cámara). Revisa el resultado con tools/revisar_reid.py")
     ap.add_argument("--rapido", action="store_true",
                     help="vídeos largos: media precisión en la GPU y lectura en paralelo (resultados casi idénticos)")
     ap.add_argument("--salida", default="outputs", help="carpeta donde se crea <clip>/ con los resultados")

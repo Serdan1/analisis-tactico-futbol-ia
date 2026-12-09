@@ -237,7 +237,7 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
                    vel_max_ms: float = 10.0, margen_m: float = 3.0, radio_conflicto_m: float = 2.0,
                    fps: float = 25.0, margen_cambio: float = 0.3,
                    max_hueco_s: float | None = 0.5, dorsales: dict | None = None,
-                   confiar_tracker: bool = False) -> pd.DataFrame:
+                   confiar_tracker: bool = False, equipo_track: dict | None = None) -> pd.DataFrame:
     """Sigue a UN jugador fotograma a fotograma usando su galería de apariencia.
 
     - Galería: huellas de los primeros `n_galeria` fotogramas del track elegido,
@@ -275,6 +275,9 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
         que permite seguirlo en un vídeo largo.
       El dorsal del jugador es el leído en el track elegido al principio.
 
+    - Con `equipo_track` ({track_id: equipo}, opción experimental --recuperar): al
+      recuperarlo tras perder su número solo valen jugadores de SU equipo.
+
     Devuelve una fila por fotograma: frame, t_s, track_id seguido (o -1),
     x_m, y_m, valido, distancia a la galería, si hubo cambio de número, si
     hubo conflicto y si se recuperó por el dorsal.
@@ -297,6 +300,9 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
     def dorsal_de(ids):
         return np.array([dorsales.get(int(i), -1) for i in ids])
 
+    equipo_track = equipo_track or {}
+    mi_equipo = equipo_track.get(int(track_id))
+
     actual, ultima_pos, ultimo_frame = track_id, None, None
     a_la_vez = set()          # números que han coincidido en la imagen con el jugador
     filas = []
@@ -307,6 +313,7 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
             radio = vel_max_ms * (f - ultimo_frame) / fps + margen_m
             cand = cand[np.hypot(cand.x_m - ultima_pos[0], cand.y_m - ultima_pos[1]) <= radio]
         elegido, d_elegido, cambio, conflicto, por_dorsal, sigue = None, np.nan, False, False, False, False
+        d_segundo = np.nan        # al recuperarlo: distancia del segundo candidato (cuanto más lejos, más claro)
         if len(cand) and mi_dorsal is not None:
             dd = dorsal_de(cand.track_id)
             cand = cand[(dd == -1) | (dd == mi_dorsal) | (cand.track_id.to_numpy() == actual)]
@@ -328,6 +335,9 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
                         k = mejor
             else:
                 libres = ~np.isin(ids, list(a_la_vez))
+                if mi_equipo is not None:
+                    eq_c = np.array([equipo_track.get(int(i)) for i in ids], dtype=object)
+                    libres &= (eq_c == mi_equipo) | (eq_c == None)  # noqa: E711
                 con_dorsal = np.flatnonzero(libres & suyo)
                 if len(con_dorsal):     # su dorsal: se recupera aunque haya pasado tiempo o un corte
                     k = int(con_dorsal[np.argmin(d[con_dorsal])])
@@ -337,6 +347,8 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
                 else:
                     libres = np.flatnonzero(libres)
                     k = int(libres[np.argmin(d[libres])]) if len(libres) else None
+                    if len(libres) > 1:
+                        d_segundo = float(np.sort(d[libres])[1])
             if k is not None and (d[k] <= tau or suyo[k] or sigue):   # con su dorsal no hace falta parecerse
                 elegido, d_elegido = cand.iloc[k], float(d[k])
                 cambio = int(elegido.track_id) != actual
@@ -345,10 +357,13 @@ def seguir_jugador(todos: pd.DataFrame, embs: np.ndarray, track_id: int, tau: fl
                 d_elegido = float(d[k])
         if elegido is not None:
             a_la_vez.update(int(t) for t in grupo.track_id if int(t) != actual)
+            hueco_s = (f - ultimo_frame) / fps if ultimo_frame is not None else 0.0
             ultima_pos, ultimo_frame = (elegido.x_m, elegido.y_m), f
             filas.append(dict(frame=f, t_s=t_s, track_id=actual, x_m=elegido.x_m, y_m=elegido.y_m,
                               valido=1, distancia=round(d_elegido, 4), cambio_id=int(cambio),
-                              conflicto=int(conflicto), por_dorsal=int(por_dorsal)))
+                              conflicto=int(conflicto), por_dorsal=int(por_dorsal),
+                              hueco_s=round(hueco_s, 2),
+                              d_segundo=round(d_segundo, 4) if np.isfinite(d_segundo) else np.nan))
         else:
             filas.append(dict(frame=f, t_s=t_s, track_id=-1, x_m=np.nan, y_m=np.nan, valido=0,
                               distancia=round(d_elegido, 4) if np.isfinite(d_elegido) else np.nan,
