@@ -105,6 +105,40 @@ def hojas(video, salida, ev, seg, cajas):
     return rutas
 
 
+def video_control(video, salida, seg, cajas, ev):
+    """Vídeo con el jugador seguido en un recuadro: verde normal, rojo 3 s tras cada cambio de número."""
+    import cv2
+    cap = cv2.VideoCapture(str(video))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 25
+    w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    ruta = salida / "revision_reid.mp4"
+    out = cv2.VideoWriter(str(ruta), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    caja = seg[seg.valido == 1].merge(cajas, on=["frame", "track_id"]).set_index("frame")
+    avisos = {int(r.frame): r for r in ev.itertuples()}
+    rojo_hasta, aviso = -1, ""
+    f = 0
+    while True:
+        ok, img = cap.read()
+        if not ok:
+            break
+        if f in avisos:
+            r = avisos[f]
+            rojo_hasta, aviso = f + int(3 * fps), f"#{r.n} {r.tipo.replace('ó', 'o')}: ahora es el {r.track} (d={r.d:.2f})"
+        color = (0, 0, 255) if f <= rojo_hasta else (0, 220, 0)
+        if f in caja.index:
+            x1, y1, x2, y2 = caja.loc[f, ["x1", "y1", "x2", "y2"]].astype(int)
+            cv2.rectangle(img, (x1, y1), (x2, y2), color, 3)
+        else:
+            cv2.putText(img, "sin dato (no lo ve o no esta seguro)", (30, h - 30), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 200, 255), 2)
+        if f <= rojo_hasta:
+            cv2.putText(img, aviso, (30, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 0, 255), 3)
+        cv2.putText(img, f"{int(f / fps // 60):02d}:{f / fps % 60:04.1f}", (w - 170, 50), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+        out.write(img)
+        f += 1
+    out.release()
+    return ruta
+
+
 def wilson(k, n, z=1.96):
     if n == 0:
         return (float("nan"),) * 2
@@ -136,6 +170,8 @@ def main():
     ap.add_argument("--video", required=True)
     ap.add_argument("--salida", default="outputs")
     ap.add_argument("--resumen", action="store_true", help="calcular el acierto con la columna correcto ya rellenada")
+    ap.add_argument("--video_control", action="store_true",
+                    help="además, un vídeo con el jugador seguido recuadrado (rojo tras cada cambio de número)")
     a = ap.parse_args()
     salida = Path(a.salida) / Path(a.video).stem
     seg = pd.read_csv(salida / "seguidor.csv")
@@ -154,6 +190,8 @@ def main():
         cajas = pd.read_csv(salida / "posiciones_todos.csv", usecols=["frame", "track_id", "x1", "y1", "x2", "y2"])
         for r in hojas(a.video, salida, ev, seg, cajas):
             print(f"  hoja: {r}")
+        if a.video_control:
+            print(f"  vídeo: {video_control(a.video, salida, seg, cajas, ev)}")
         print(f"Abre las hojas y escribe s (sí es él) o n (no es él) en la columna 'correcto' de {ruta_csv};"
               f" luego: python tools/revisar_reid.py --video {a.video} --resumen")
 
