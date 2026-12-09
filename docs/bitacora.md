@@ -46,6 +46,7 @@
    - [E23 · Validación cruzada por partidos de las últimas decisiones](#e23--validación-cruzada-por-partidos-de-las-últimas-decisiones)
    - [E24 · Primera prueba con un vídeo largo y umbral de cortes](#e24--primera-prueba-con-un-vídeo-largo-y-umbral-de-cortes)
    - [E25 · Ensayo de la demo y fallos que encontró](#e25--ensayo-de-la-demo-y-fallos-que-encontró)
+   - [E26 · Vídeo largo de una sola cámara y recuperar al jugador (experimental, resultado negativo)](#e26--vídeo-largo-de-una-sola-cámara-y-recuperar-al-jugador-experimental-resultado-negativo)
 4. [Metodología: cómo evitamos engañarnos](#4-metodología-cómo-evitamos-engañarnos)
 5. [Registro de decisiones](#5-registro-de-decisiones)
 6. [Lo que no hemos logrado (todavía)](#6-lo-que-no-hemos-logrado-todavía)
@@ -1375,6 +1376,36 @@ no se suaviza). Es la limitación de la sección 6; en la demo se enseñan traye
 El texto del LLM incluye alguna interpretación sin respaldo («estrategia defensiva»): el verificador
 comprueba cifras, no opiniones.
 
+### E26 · Vídeo largo de una sola cámara y recuperar al jugador (experimental, resultado negativo)
+
+**Por qué:** en un montaje de clips (partido 8, E24) el jugador se pierde en el primer corte de cámara: se le
+sigue el **3,2 %** del vídeo. Para un informe de 10-15 min hacía falta un vídeo **sin cortes**.
+
+**Vídeo:** SoccerNet-Tracking RAW, cámara única (`single_camera/9/2.mkv`, 48,7 min, 1920×1080, 25 fps;
+Hugging Face, acceso restringido concedido; se queda en `data/`). Herramienta: `tools/explorar_soccernet_raw.py`
+(abre el zip de 88,7 GB a distancia y baja solo ese archivo).
+
+**Prueba de 1 minuto (min 5-6):** homografía válida **100 %**, **1 plano** (ningún corte), 105 tracks, equipos
+blanco/verde con sentido por portero. Pero la cámara sigue al balón: hacia el segundo 8-12 gira y casi todos los
+jugadores del primer fotograma salen de la imagen. Con el seguidor normal (no recupera tras 2 s) el jugador 2 queda
+en el **13,5 %**; los que entran después y no salen llegan al 76-87 %.
+
+**Opción experimental `--recuperar`:** sin límite de tiempo perdido y solo entre los de su equipo. Jugador 2:
+**68,5 %** de fotogramas con dato. Sin etiquetas, el acierto se **revisa a mano** como un test etiquetado
+(`tools/revisar_reid.py`: hoja antes/después de cada cambio de número, velocidad implícita, margen frente al
+segundo candidato y vídeo de control).
+
+| Decisión | Controles automáticos | Revisión a mano |
+|---|---|---|
+| Recuperación a los 12,8 s (4,7 s fuera) → track 41, del que dependen 825 fotogramas | velocidad 3,6 m/s (posible), d = 0,53 < τ, margen 0,14 | **✗ otro jugador** (mismas botas, otro jugador) |
+| Más tarde, el track 41 cambia de persona (cambio de identidad del propio tracker, sin unión de trozos) | no se detecta: el seguidor confía en el tracker | **✗ otro jugador** |
+
+**Conclusión:** con esta cámara los jugadores salen pequeños y OSNet no basta para reconocer a uno de la misma
+camiseta tras perderlo; los controles automáticos (velocidad, margen) **dieron la decisión por buena y era
+errónea**. Por eso el sistema mantiene el límite de 2 s (D27): sin dato es mejor que el dato de otro. Además
+aparece un error del tracker que en SoccerNet era raro (~2 %). **`--recuperar` no se usa para ningún resultado.**
+Un informe de vídeo largo fiable necesita leer dorsales o que una persona vuelva a señalar al jugador.
+
 ## 4. Metodología: cómo evitamos engañarnos
 
 Un modelo puede parecer bueno sin serlo de tres maneras. Cada una se vigila de forma distinta.
@@ -1613,6 +1644,7 @@ Comandos (en `tools/`, todos aceptan `--conjunto decidir` o `--conjunto test_ind
 | Validación cruzada por partidos (D26, D28) | `python tools/validacion_cruzada_partidos.py` | `docs/datos/logo_decisiones.csv` |
 | Vídeo largo para la demo (clips de un partido unidos) | `python tools/unir_clips.py --partido 8` | `data/videos/` (no se sube) |
 | Umbral de cortes de cámara | `python tools/ajustar_cortes.py` · `--medir UMBRAL` | `outputs/cortes_distancias_*.csv` |
-| Pruebas automáticas | `python -m pytest -q tests` | 73 pruebas |
+| Pruebas automáticas | `python -m pytest -q tests` | 76 pruebas |
+| Vídeo de una sola cámara y revisión de la re-ID (E26) | `tools/explorar_soccernet_raw.py` · `main.py --recuperar` · `tools/revisar_reid.py --video_control` | `data/videos/`, `outputs/<vídeo>/revision_reid*` (no se suben) |
 | Demo de la presentación | ver `docs/guia_demo.md` | `outputs/2e57b9_0/` |
 | Gráficas de esta bitácora | `python tools/figuras_bitacora.py` | `docs/figuras/` |
