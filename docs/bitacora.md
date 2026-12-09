@@ -1369,6 +1369,10 @@ retrasa (quedarían documentados como "probado hasta aquí").
    esas cifras no estaban en el JSON. Bien detectado; la solución correcta es que `metricas.json` lleve
    `criterio_sprint` (25 km/h, 1 s), no relajar el verificador. Tercer ensayo: **sin avisos**.
 4. `resumen.json` conservaba el error de Ollama de un intento anterior y quedaba un `prompt.txt` viejo: se limpian.
+5. **Con el vídeo largo del partido 8 (E26), el informe dijo «el partido 8 de la temporada actual»**: el 8 salía del
+   nombre del archivo y lo de la temporada no está en ningún dato. El verificador lo marcó (`[8]`): bien detectado.
+   En el mismo informe marcó también el 80 del aviso obligatorio de métricas parciales, que impone el propio prompt:
+   ahora ese umbral cuenta como respaldado (`UMBRAL_AVISO_PCT`), con su test.
 
 **Visto y no corregido:** la curva de velocidad tiene picos no físicos (la posición salta hasta 3 m entre
 fotogramas; el suavizado de 1 s no lo quita del todo, y un trozo de 3 fotogramas tras perder al jugador casi

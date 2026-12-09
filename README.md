@@ -20,6 +20,8 @@ Vídeo ──► Fase 1: detección y seguimiento ──► posiciones.csv
 | Alex ([@alex6036](https://github.com/alex6036)) | Métricas, sprints y visualizaciones | `posiciones.csv` → `metricas.json` + figuras |
 | Pablo ([@pablousky4](https://github.com/pablousky4)) | Clips, frames marcados a mano y Fase 3 (LLM + verificador) | `metricas.json` → informe |
 
+**Para estudiar el proyecto entero** (datos, modelos, código, IA generativa, resultados, temario y 25 preguntas de repaso): [`docs/Guia_estudio_final.pdf`](docs/Guia_estudio_final.pdf). **En dos páginas:** [`docs/Resumen_proyecto.pdf`](docs/Resumen_proyecto.pdf).
+
 **Todo lo usado, explicado con el temario de la asignatura (ML y redes neuronales):** [`docs/memoria_final.md`](docs/memoria_final.md).
 
 **Cómo hacer la demo de la presentación (comandos, guion y qué hacer si falla):** [`docs/guia_demo.md`](docs/guia_demo.md).
@@ -27,7 +29,7 @@ Vídeo ──► Fase 1: detección y seguimiento ──► posiciones.csv
 **Qué se ha hecho, por qué, con qué resultados y qué decisiones se han tomado:** [`docs/bitacora.md`](docs/bitacora.md)
 (con diagramas y evidencias). Las cifras de evaluación para la memoria: [`docs/memoria_evaluacion.md`](docs/memoria_evaluacion.md).
 
-El plan completo, con fechas y el porqué de cada tarea, está en [`docs/Plan_de_trabajo_equipo.pdf`](docs/Plan_de_trabajo_equipo.pdf). La explicación técnica de cada pieza está en [`docs/Guia_estudio_proyecto_IA_futbol.pdf`](docs/Guia_estudio_proyecto_IA_futbol.pdf).
+El plan completo, con fechas y el porqué de cada tarea, está en [`docs/Plan_de_trabajo_equipo.pdf`](docs/Plan_de_trabajo_equipo.pdf). La guía de estudio del inicio del proyecto (noviembre, antes de construirlo) sigue en [`docs/Guia_estudio_proyecto_IA_futbol.pdf`](docs/Guia_estudio_proyecto_IA_futbol.pdf); la vigente es la guía final.
 
 ## Hitos
 
