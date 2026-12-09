@@ -53,12 +53,14 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 git pull
 ```
 
-**Paso A. Calcular la parte lenta** (unos 3 minutos con la GPU). Se elige un jugador cualquiera; da igual,
-en clase se elegirá otro:
+**Paso A. Calcular la parte lenta** (unos 3 minutos con la GPU). Solo las fases 1-3, sin elegir jugador:
 
 ```powershell
-python main.py --video data/clips/2e57b9_0.mp4 --track_id 7 --rapido
+python main.py --video data/clips/2e57b9_0.mp4 --desde video --hasta equipos --rapido
 ```
+
+`--desde video` obliga a rehacerlo todo con el sistema final (McByte + unión de trozos), aunque haya
+resultados antiguos en `outputs/2e57b9_0/` de versiones anteriores.
 
 Al terminar deben existir `outputs/2e57b9_0/posiciones_todos.csv`, `equipos.csv` y `huellas.json`.
 
