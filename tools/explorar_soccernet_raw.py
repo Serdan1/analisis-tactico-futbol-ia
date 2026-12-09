@@ -41,7 +41,15 @@ def abrir_zip():
     for f in info:
         print(f"  {f.path:45s} {_gb(getattr(f, 'size', 0) or 0)}")
     fs = HfFileSystem()
-    return zipfile.ZipFile(fs.open(f"datasets/{REPO}/{ZIP}", "rb", block_size=8 * 2**20))
+    try:
+        return zipfile.ZipFile(fs.open(f"datasets/{REPO}/{ZIP}", "rb", block_size=8 * 2**20))
+    except Exception as e:      # GatedRepoError llega envuelto en BadZipFile
+        causa = e.__context__ or e
+        print(f"\n✗ Se ve la lista, pero no se puede leer el zip ({type(causa).__name__}).")
+        print("  El dataset tiene acceso restringido. Hacen falta dos cosas:")
+        print(f"  1. En https://huggingface.co/datasets/{REPO} lee las condiciones y, si las aceptas, pide acceso.")
+        print("  2. Inicia sesión en este ordenador con tu cuenta:  hf auth login   (el token lo pegas tú).")
+        sys.exit(1)
 
 
 def explorar():
