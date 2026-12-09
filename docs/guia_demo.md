@@ -95,10 +95,16 @@ la apertura de las figuras y del informe. Ponle de nombre `demo_respaldo.mp4` y 
 |---|---|---|---|
 | 0:00 | Dani | Escribe el comando (abajo) y pulsa Enter | «Este clip de 30 s ya lo hemos pasado por YOLO, porque la detección tarda unos 3 minutos. Ahora elijo al jugador.» |
 | 0:15 | Dani | Se abre el primer fotograma: **clic** sobre un jugador (se marca en verde) y **Enter** | «Le hago clic y el sistema lo seguirá todo el clip, aunque el tracker le cambie el número.» |
-| 0:30 | Dani | En la consola salen las fases 5, 6 y 7 | «Aquí calcula su posición en metros en cada fotograma: es posiciones.csv.» |
-| 0:45 | Alex | Abre `figuras\trayectoria.png` y `heatmap.png` | «Con esas posiciones calculo distancia, velocidad, sprints y zonas: esto es por dónde se ha movido y dónde ha estado más tiempo.» |
-| 1:15 | Pablo | Abre `informe.md` (con el Bloc de notas o VS Code) | «Y este es el informe que escribe Llama 3.1. Solo puede usar los números de metricas.json.» |
-| 1:40 | Pablo | Señala la consola | «Si el informe tuviera una cifra que no está en los datos, aquí saldría el aviso "Cifras del informe que no están en metricas.json".» |
+| 0:30 | Dani | En la consola salen las fases 5 y 6 (unos 15 s) | «Aquí calcula su posición en metros en cada fotograma: es posiciones.csv.» |
+| 0:45 | Alex | **Mientras la fase 7 trabaja** (el informe tarda ~55 s), abre `figuras\trayectoria.png`, `heatmap.png` y `zonas.png` | «Las figuras ya están: por dónde se ha movido, dónde ha estado más tiempo y qué % del tiempo en cada zona.» |
+| 1:40 | Pablo | Cuando sale `Informe guardado`, abre `informe.md` | «Este es el informe que escribe Llama 3.1 en local. Solo puede usar los números de metricas.json, y el verificador ha comprobado cada cifra: no ha salido ningún aviso.» |
+
+El informe tarda **unos 55 s** aunque el modelo esté «calentado»: Llama 3.1 (8 000 millones de parámetros)
+no cabe entero en los 4 GB de la GPU y parte se calcula en el procesador. Por eso Alex habla mientras tanto.
+
+Alex: enseñad trayectoria, mapa de calor y zonas, **no** la gráfica de velocidad: la posición «tiembla» de
+fotograma a fotograma y la curva tiene picos que no son físicos (es la limitación que cuenta la diapositiva
+de métricas).
 
 El comando de la demo:
 
