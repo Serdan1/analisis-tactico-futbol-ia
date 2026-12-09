@@ -8,7 +8,7 @@ en metros, cuánto ha corrido, sus sprints y sus zonas, y una **IA generativa** 
 
 ```mermaid
 flowchart LR
-    V["🎥 Vídeo"] --> A["1 · VER (Dani)<br/>YOLOv8x detecta · McByte sigue<br/>puntos del campo → metros<br/>OSNet + galería reconoce al jugador"]
+    V["🎥 Vídeo"] --> A["1 · VER (Daniel)<br/>YOLOv8x detecta · McByte sigue<br/>puntos del campo → metros<br/>OSNet + galería reconoce al jugador"]
     A -->|"posiciones.csv"| B["2 · MEDIR (Alex)<br/>suavizado, distancia, velocidad,<br/>sprints, zonas · 6 figuras"]
     B -->|"metricas.json"| C["3 · CONTAR (Pablo)<br/>IA generativa: Llama 3.1 redacta<br/>y un verificador comprueba cada cifra"]
     C --> I["📄 informe.md"]
@@ -49,7 +49,7 @@ nuestros números y fotogramas del clip de desarrollo. **Nunca se suben vídeos,
 
 | Persona | Parte | Entrada → salida |
 |---|---|---|
-| Dani ([@Serdan1](https://github.com/Serdan1)) | Visión: detección, homografía, tracker, re-identificación, equipos, integración (`main.py`) y evaluación | vídeo → `posiciones.csv` |
+| Daniel ([@Serdan1](https://github.com/Serdan1)) | Visión: detección, homografía, tracker, re-identificación, equipos, integración (`main.py`) y evaluación | vídeo → `posiciones.csv` |
 | Alex ([@alex6036](https://github.com/alex6036)) | Métricas, sprints, zonas y figuras | `posiciones.csv` → `metricas.json` + figuras |
 | Pablo ([@pablousky4](https://github.com/pablousky4)) | IA generativa: prompt, LLM y verificador de cifras | `metricas.json` → `informe.md` |
 
@@ -65,8 +65,8 @@ puede repetir solo una parte con `--desde`:
 | `equipos` | Equipo de cada jugador y hacia dónde ataca | K-Means propone, KNN (k = 5) decide · porteros | `equipos.csv`, `equipos.json` |
 | `dorsales` | Lector de dorsales (código listo, sin entrenar: se salta) | — | — |
 | `jugador` | Sigue al jugador elegido sin perderlo | Galería de 5 huellas + τ = 0,562, como un reconocimiento facial | `posiciones.csv`, `seguidor.csv` |
-| `metricas` | Distancia, velocidad, sprints, 18 zonas, área rival (Alex) | Savitzky-Golay de 1 s | `metricas.json`, `figuras/` |
-| `informe` | Informe escrito y verificación de cada cifra (Pablo) | Llama 3.1 8B en Ollama, temperatura 0,2 · verificador | `informe.md` |
+| `metricas` | Distancia, velocidad, sprints, 18 zonas, área rival | Savitzky-Golay de 1 s | `metricas.json`, `figuras/` |
+| `informe` | Informe escrito y verificación de cada cifra | Llama 3.1 8B en Ollama, temperatura 0,2 · verificador | `informe.md` |
 
 Al final se escribe `resumen.json` con lo más importante de la ejecución.
 
