@@ -60,7 +60,9 @@ REGLAS:
 4. No extrapoles el clip a un partido completo.
 5. Explica las limitaciones según frames_validos_pct y tiempo_visible_s.
 6. Si faltan datos para una sección, omítela o indica que no están disponibles.
-7. Usa exactamente los datos de cada elemento de la lista sprints.
+7. Usa exactamente los datos de cada elemento de la lista sprints. Si la lista
+   está vacía, el jugador hizo 0 sprints (ninguna carrera de más de 25 km/h
+   durante 1 s): no digas que faltan datos de sprints.
 8. zonas_pct representa ocupación espacial, no posesión ni porcentaje de acciones.
 9. posicion_media_m es [x, y] en metros; no deduzcas una posición nominal solo
    a partir de esas coordenadas.
@@ -237,6 +239,10 @@ def normalizar_numeros(texto: str) -> list[float]:
         while i < len(tokens) and tokens[i].group() in _PALABRAS_NUMERO:
             secuencia.append(tokens[i].group())
             i += 1
+        # "un", "una" o "uno" solos son casi siempre artículo o pronombre ("un clip", "uno de
+        # los"), no la cifra 1: contarlos daba avisos falsos en el verificador.
+        if secuencia in (["un"], ["una"], ["uno"]):
+            continue
         valor = _parsear_cardinal(secuencia)
         if valor is not None:
             numeros.append(valor)

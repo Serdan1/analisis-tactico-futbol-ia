@@ -305,10 +305,13 @@ def fase_informe(a, salida):
         print(f"  ⚠ El LLM no ha respondido ({type(e).__name__}: {e}). Las métricas sí están guardadas.{extra}")
         return dict(informe="error", error_llm=str(e))
     (salida / "informe.md").write_text(texto, encoding="utf-8")
+    viejo = salida / "prompt.txt"          # de un intento anterior sin LLM: ya no sirve
+    if viejo.exists():
+        viejo.unlink()
     if sin_verificar:
         print(f"  ⚠ Cifras del informe que no están en metricas.json: {sin_verificar}")
     print(f"  Informe guardado en {salida / 'informe.md'}")
-    return dict(informe="ok", cifras_sin_verificar=list(map(str, sin_verificar)))
+    return dict(informe="ok", error_llm=None, cifras_sin_verificar=list(map(str, sin_verificar)))
 
 
 # --------------------------------------------------------------- main
