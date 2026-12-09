@@ -521,6 +521,8 @@ def metricas_completas(ruta_csv, jugador: dict, clip: str = "", campo=None) -> d
         "vel_max_kmh": resumen["vel_max_kmh"],
 
         "sprints": sprints,
+        # Cómo se define un sprint: el informe puede citarlo y el verificador lo encuentra aquí.
+        "criterio_sprint": {"vel_min_kmh": UMBRAL_SPRINT_KMH, "duracion_min_s": DURACION_MIN_SPRINT_S},
 
         "posicion_media_m": centroide,
 

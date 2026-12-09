@@ -61,8 +61,8 @@ REGLAS:
 5. Explica las limitaciones según frames_validos_pct y tiempo_visible_s.
 6. Si faltan datos para una sección, omítela o indica que no están disponibles.
 7. Usa exactamente los datos de cada elemento de la lista sprints. Si la lista
-   está vacía, el jugador hizo 0 sprints (ninguna carrera de más de 25 km/h
-   durante 1 s): no digas que faltan datos de sprints.
+   está vacía, el jugador hizo 0 sprints según criterio_sprint: no digas que
+   faltan datos de sprints.
 8. zonas_pct representa ocupación espacial, no posesión ni porcentaje de acciones.
 9. posicion_media_m es [x, y] en metros; no deduzcas una posición nominal solo
    a partir de esas coordenadas.

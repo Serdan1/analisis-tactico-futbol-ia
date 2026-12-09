@@ -49,6 +49,7 @@ Lo produce Alex y lo usa Pablo. Hay un ejemplo completo en [`examples/metricas_e
 | `distancia_m` | decimal | Distancia recorrida (trayectoria suavizada) |
 | `vel_media_kmh`, `vel_max_kmh` | decimal | Velocidades |
 | `sprints` | lista | Cada uno con `inicio_s`, `dur_s`, `vel_max_kmh` |
+| `criterio_sprint` | objeto | `vel_min_kmh` (25) y `duracion_min_s` (1): para que el informe pueda citar el umbral y el verificador lo encuentre |
 | `posicion_media_m` | [x, y] | Centroide de las posiciones |
 | `zonas_pct` | objeto | % de tiempo por zona (`ultimo_tercio`, `area_rival`, `carril_central`, `banda_izq`, `banda_der`) |
 | `entradas_area` | entero | Veces que entra en el área rival |

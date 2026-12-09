@@ -1,16 +1,35 @@
 {
   "clip": "clip_ejemplo.mp4",
-  "jugador": { "id": 9, "equipo": "blanco", "rol": "delantero" },
+  "jugador": {
+    "id": 9,
+    "equipo": "blanco",
+    "rol": "delantero"
+  },
   "tiempo_visible_s": 252,
   "frames_validos_pct": 87.4,
   "distancia_m": 512,
   "vel_media_kmh": 7.3,
   "vel_max_kmh": 29.8,
   "sprints": [
-    { "inicio_s": 41.2, "dur_s": 2.1, "vel_max_kmh": 29.8 },
-    { "inicio_s": 118.6, "dur_s": 1.4, "vel_max_kmh": 27.1 }
+    {
+      "inicio_s": 41.2,
+      "dur_s": 2.1,
+      "vel_max_kmh": 29.8
+    },
+    {
+      "inicio_s": 118.6,
+      "dur_s": 1.4,
+      "vel_max_kmh": 27.1
+    }
   ],
-  "posicion_media_m": [83.1, 31.4],
+  "criterio_sprint": {
+    "vel_min_kmh": 25,
+    "duracion_min_s": 1.0
+  },
+  "posicion_media_m": [
+    83.1,
+    31.4
+  ],
   "zonas_pct": {
     "ultimo_tercio": 78,
     "area_rival": 15,
