@@ -304,7 +304,10 @@ def fase_informe(a, salida):
         return dict(informe="pendiente")
     metricas = json.load(open(salida / "metricas.json", encoding="utf-8"))
     try:
-        texto, sin_verificar = fase3_informe.informe_completo(metricas)
+        texto, sin_verificar = fase3_informe.informe_completo(
+            metricas,
+            carpeta_figuras=salida / "figuras"
+        )
     except NotImplementedError:
         print("  (pendiente: fase3_informe.informe_completo todavía no está programada — Pablo)")
         return dict(informe="pendiente")
