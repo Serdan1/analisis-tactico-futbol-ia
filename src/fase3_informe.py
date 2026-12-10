@@ -24,7 +24,7 @@ import unicodedata
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-
+from pathlib import Path
 
 # Por debajo de este % de fotogramas válidos el prompt obliga a avisar de que las métricas son parciales.
 UMBRAL_AVISO_PCT = 80
@@ -297,13 +297,63 @@ def verificar_cifras(texto: str, metricas: dict, tolerancia: float = 0.05) -> li
     return no_verificadas
 
 
-def informe_completo(metricas: dict) -> tuple[str, list]:
-    """Genera el informe y devuelve (Markdown, cifras_no_verificadas).
 
-    Si el LLM falla, propaga el error para que main.py guarde prompt.txt y
-    conserve metricas.json.
-    """
+FIGURAS_INFORME = (
+    ("heatmap.png", "Mapa de calor de las posiciones"),
+    ("trayectoria.png", "Trayectoria del jugador"),
+    ("velocidad.png", "Velocidad del jugador"),
+    ("zonas.png", "Ocupación de las zonas del campo"),
+    ("trayectoria_velocidad.png", "Trayectoria según velocidad"),
+    ("sprints.png", "Sprints detectados"),
+)
+
+
+def anadir_figuras(texto: str, carpeta_figuras=None) -> str:
+    """Añade al informe Markdown las figuras que existan."""
+    if carpeta_figuras is None:
+        return texto
+
+    carpeta = Path(carpeta_figuras)
+    seccion = ["", "## Figuras del análisis", ""]
+
+    encontradas = [
+        (nombre, descripcion)
+        for nombre, descripcion in FIGURAS_INFORME
+        if (carpeta / nombre).is_file()
+    ]
+
+    if not encontradas:
+        seccion.append("_No se encontraron figuras del análisis._")
+    else:
+        for nombre, descripcion in encontradas:
+            seccion.extend([
+                f"### {descripcion}",
+                "",
+                f"![{descripcion}](figuras/{nombre})",
+                "",
+            ])
+
+    return texto.rstrip() + "\n\n" + "\n".join(seccion).rstrip() + "\n"
+
+
+def informe_completo(
+    metricas: dict,
+    carpeta_figuras=None,
+) -> tuple[str, list]:
+    """Genera el informe, añade las figuras y verifica sus cifras."""
     prompt = construir_prompt(metricas)
     texto = generar_informe(prompt)
-    # El umbral del aviso lo pone el propio prompt: citarlo no es inventar una cifra.
-    return texto, verificar_cifras(texto, dict(metricas, umbral_aviso_pct=UMBRAL_AVISO_PCT))
+
+    texto = anadir_figuras(texto, carpeta_figuras)
+
+    metricas_verificacion = dict(
+        metricas,
+        umbral_aviso_pct=UMBRAL_AVISO_PCT,
+    )
+
+    cifras_no_verificadas = verificar_cifras(
+        texto,
+        metricas_verificacion,
+    )
+
+    return texto, cifras_no_verificadas
