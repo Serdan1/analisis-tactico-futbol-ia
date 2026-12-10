@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, Circle
 from pathlib import Path
 from scipy.ndimage import gaussian_filter
+from scipy.signal import savgol_filter
 from src.fase2_metricas import (
     cargar_posiciones,
     suavizar_trayectoria,
@@ -271,10 +272,10 @@ def trayectoria(df, ruta_png):
 
 
 def grafica_velocidad(df, ruta_png):
-    """Representa la velocidad del jugador en funcion del tiempo."""
+    """Representa la velocidad original y suavizada del jugador."""
 
     # 1. Ordenar los datos temporalmente
-    datos = df.sort_values("frame").copy()
+    datos = df.sort_values("frame").reset_index(drop=True)
 
     # 2. Identificar las velocidades validas
     mascara = (
@@ -289,33 +290,81 @@ def grafica_velocidad(df, ruta_png):
     if validos.empty:
         raise ValueError("No hay velocidades validas")
 
-    # 4. Obtener tiempo y velocidad
+    # 4. Obtener tiempo y velocidad original
     tiempo = datos["t_s"]
     velocidad = datos["vel_kmh"].where(mascara)
 
-    # 5. Obtener las metricas de velocidad
+    # 5. Preparar la velocidad suavizada
+    velocidad_suave = velocidad.copy()
+
+    # Ventana maxima de suavizado
+    ventana_maxima = 25
+
+    # Separar los tramos consecutivos para no suavizar
+    # sobre fotogramas invalidos o saltos temporales
+    grupos = (
+        (~mascara)
+        | (~mascara.shift(1, fill_value=False))
+        | datos["frame"].diff().ne(1)
+    ).cumsum()
+
+    # 6. Aplicar Savitzky-Golay a cada tramo valido
+    for _, tramo in datos.loc[mascara].groupby(grupos):
+
+        n = len(tramo)
+
+        # La ventana debe ser impar
+        ventana = min(
+            ventana_maxima,
+            n if n % 2 == 1 else n - 1
+        )
+
+        if ventana >= 5:
+
+            valores = savgol_filter(
+                tramo["vel_kmh"].to_numpy(),
+                window_length=ventana,
+                polyorder=2
+            )
+
+            # Evitar velocidades negativas
+            valores = np.maximum(valores, 0)
+
+            velocidad_suave.loc[tramo.index] = valores
+
+    # 7. Obtener las metricas originales
     resumen = resumen_distancia_velocidad(datos)
 
     velocidad_media = resumen["vel_media_kmh"]
     velocidad_maxima = resumen["vel_max_kmh"]
 
-    # 6. Localizar el instante de velocidad maxima
+    # 8. Localizar el instante de velocidad maxima
     indice_max = validos["vel_kmh"].idxmax()
     tiempo_max = validos.loc[indice_max, "t_s"]
 
-    # 7. Crear la figura
+    # 9. Crear la figura
     fig, ax = plt.subplots(figsize=(12, 5))
 
-    # 8. Dibujar la velocidad
+    # 10. Dibujar la velocidad original
     ax.plot(
         tiempo,
         velocidad,
         color="royalblue",
-        linewidth=1.5,
-        label="Velocidad"
+        linewidth=0.8,
+        alpha=0.20,
+        label="Velocidad original"
     )
 
-    # 9. Dibujar la velocidad media
+    # 11. Dibujar la velocidad suavizada
+    ax.plot(
+        tiempo,
+        velocidad_suave,
+        color="royalblue",
+        linewidth=2.2,
+        label="Velocidad suavizada"
+    )
+
+    # 12. Dibujar la velocidad media original
     ax.axhline(
         y=velocidad_media,
         color="green",
@@ -323,7 +372,7 @@ def grafica_velocidad(df, ruta_png):
         label=f"Media: {velocidad_media:.2f} km/h"
     )
 
-    # 10. Dibujar el umbral de sprint
+    # 13. Dibujar el umbral de sprint
     ax.axhline(
         y=25,
         color="red",
@@ -331,7 +380,7 @@ def grafica_velocidad(df, ruta_png):
         label="Umbral de sprint: 25 km/h"
     )
 
-    # 11. Marcar la velocidad maxima
+    # 14. Marcar la velocidad maxima original
     ax.scatter(
         tiempo_max,
         velocidad_maxima,
@@ -339,29 +388,33 @@ def grafica_velocidad(df, ruta_png):
         edgecolor="black",
         s=80,
         zorder=5,
-        label=f"Maxima: {velocidad_maxima:.2f} km/h"
+        label=f"Maxima original: {velocidad_maxima:.2f} km/h"
     )
 
-    # 12. Configurar la grafica
-    ax.set_title("Velocidad del jugador", fontsize=16)
+    # 15. Configurar la grafica
+    ax.set_title(
+        "Velocidad del jugador",
+        fontsize=16
+    )
+
     ax.set_xlabel("Tiempo (segundos)")
     ax.set_ylabel("Velocidad (km/h)")
     ax.set_ylim(bottom=0)
     ax.grid(alpha=0.25)
     ax.legend(loc="upper right")
 
-    # 13. Preparar la ruta de salida
+    # 16. Preparar la ruta de salida
     ruta = Path(ruta_png)
     ruta.parent.mkdir(parents=True, exist_ok=True)
 
-    # 14. Guardar la imagen
+    # 17. Guardar la imagen
     fig.savefig(
         ruta,
         dpi=200,
         bbox_inches="tight"
     )
 
-    # 15. Cerrar la figura
+    # 18. Cerrar la figura
     plt.close(fig)
 
 
