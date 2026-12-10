@@ -297,36 +297,77 @@ def fase_metricas(a, salida, resumen):
     return dict(metricas="ok")
 
 
+
 def fase_informe(a, salida):
     from src import fase3_informe
+
     if not (salida / "metricas.json").exists():
         print("  (sin metricas.json: no se puede generar el informe todavía)")
         return dict(informe="pendiente")
+
     metricas = json.load(open(salida / "metricas.json", encoding="utf-8"))
+
     try:
         texto, sin_verificar = fase3_informe.informe_completo(
             metricas,
             carpeta_figuras=salida / "figuras"
         )
+
     except NotImplementedError:
         print("  (pendiente: fase3_informe.informe_completo todavía no está programada — Pablo)")
         return dict(informe="pendiente")
-    except Exception as e:      # LLM caído, sin clave, sin conexión...
+
+    except Exception as e:
         try:
-            (salida / "prompt.txt").write_text(fase3_informe.construir_prompt(metricas), encoding="utf-8")
+            (salida / "prompt.txt").write_text(
+                fase3_informe.construir_prompt(metricas),
+                encoding="utf-8"
+            )
             extra = f" Se ha guardado el prompt en {salida / 'prompt.txt'} para probarlo a mano."
         except Exception:
             extra = ""
-        print(f"  ⚠ El LLM no ha respondido ({type(e).__name__}: {e}). Las métricas sí están guardadas.{extra}")
+
+        print(
+            f"  ⚠ El LLM no ha respondido "
+            f"({type(e).__name__}: {e}). "
+            f"Las métricas sí están guardadas.{extra}"
+        )
         return dict(informe="error", error_llm=str(e))
-    (salida / "informe.md").write_text(texto, encoding="utf-8")
-    viejo = salida / "prompt.txt"          # de un intento anterior sin LLM: ya no sirve
+
+    # NUEVO: generar el PDF con las figuras
+    try:
+        ruta_pdf = salida / "informe.pdf"
+
+        fase3_informe.generar_pdf(
+            texto,
+            ruta_pdf,
+            salida / "figuras"
+        )
+
+        print(f"  Informe PDF guardado en {ruta_pdf}")
+
+    except Exception as e:
+        print(f"  ⚠ Error al generar el PDF: {type(e).__name__}: {e}")
+        return dict(informe="error_pdf", error_pdf=str(e))
+
+    # Eliminar prompt.txt de un intento anterior
+    viejo = salida / "prompt.txt"
     if viejo.exists():
         viejo.unlink()
+
     if sin_verificar:
-        print(f"  ⚠ Cifras del informe que no están en metricas.json: {sin_verificar}")
-    print(f"  Informe guardado en {salida / 'informe.md'}")
-    return dict(informe="ok", error_llm=None, cifras_sin_verificar=list(map(str, sin_verificar)))
+        print(
+            f"  ⚠ Cifras del informe que no están en metricas.json: "
+            f"{sin_verificar}"
+        )
+
+    return dict(
+        informe="ok",
+        archivo=str(ruta_pdf),
+        error_llm=None,
+        cifras_sin_verificar=list(map(str, sin_verificar))
+    )
+
 
 
 # --------------------------------------------------------------- main
