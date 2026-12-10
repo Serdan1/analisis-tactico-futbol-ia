@@ -298,7 +298,7 @@ def grafica_velocidad(df, ruta_png):
     velocidad_suave = velocidad.copy()
 
     # Ventana maxima de suavizado
-    ventana_maxima = 25
+    ventana_maxima = 35
 
     # Separar los tramos consecutivos para no suavizar
     # sobre fotogramas invalidos o saltos temporales
