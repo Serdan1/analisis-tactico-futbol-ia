@@ -15,16 +15,29 @@ No requiere dependencias adicionales: utiliza la biblioteca estándar.
 Responsable: Pablo Castro
 """
 from __future__ import annotations
-
 import json
 import math
 import os
-import re
 import unicodedata
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from pathlib import Path
+import re
+from xml.sax.saxutils import escape
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import cm
+from reportlab.platypus import (
+    SimpleDocTemplate,
+    Paragraph,
+    Spacer,
+    Image,
+    PageBreak,
+    KeepTogether,
+)
 
 # Por debajo de este % de fotogramas válidos el prompt obliga a avisar de que las métricas son parciales.
 UMBRAL_AVISO_PCT = 80
@@ -357,3 +370,256 @@ def informe_completo(
     )
 
     return texto, cifras_no_verificadas
+
+
+def generar_pdf(texto: str, ruta_pdf, carpeta_figuras=None):
+    """
+    Genera un informe PDF a partir del texto Markdown del LLM
+    e inserta las figuras PNG disponibles.
+
+    Args:
+        texto: Informe generado por el LLM.
+        ruta_pdf: Ruta donde se guardará el PDF.
+        carpeta_figuras: Carpeta que contiene las gráficas PNG.
+
+    Returns:
+        str: Ruta del PDF generado.
+    """
+
+    if not isinstance(texto, str) or not texto.strip():
+        raise ValueError("El texto del informe está vacío")
+
+    ruta_pdf = Path(ruta_pdf)
+    ruta_pdf.parent.mkdir(parents=True, exist_ok=True)
+
+    # Crear documento A4
+    documento = SimpleDocTemplate(
+        str(ruta_pdf),
+        pagesize=A4,
+        rightMargin=2 * cm,
+        leftMargin=2 * cm,
+        topMargin=2 * cm,
+        bottomMargin=2 * cm,
+        title="Informe de análisis táctico",
+        author="Proyecto Análisis Táctico de Fútbol IA",
+    )
+
+    estilos = getSampleStyleSheet()
+
+    estilos.add(ParagraphStyle(
+        name="TituloInforme",
+        parent=estilos["Title"],
+        fontName="Helvetica-Bold",
+        fontSize=20,
+        leading=25,
+        alignment=TA_CENTER,
+        textColor=colors.HexColor("#17365D"),
+        spaceAfter=20,
+    ))
+
+    estilos.add(ParagraphStyle(
+        name="Encabezado1",
+        parent=estilos["Heading1"],
+        fontSize=16,
+        leading=20,
+        textColor=colors.HexColor("#17365D"),
+        spaceBefore=16,
+        spaceAfter=10,
+    ))
+
+    estilos.add(ParagraphStyle(
+        name="Encabezado2",
+        parent=estilos["Heading2"],
+        fontSize=13,
+        leading=17,
+        textColor=colors.HexColor("#287449"),
+        spaceBefore=12,
+        spaceAfter=7,
+    ))
+
+    estilos.add(ParagraphStyle(
+        name="Encabezado3",
+        parent=estilos["Heading3"],
+        fontSize=11,
+        leading=14,
+        spaceBefore=9,
+        spaceAfter=5,
+    ))
+
+    estilos.add(ParagraphStyle(
+        name="TextoInforme",
+        parent=estilos["BodyText"],
+        fontSize=9.5,
+        leading=14,
+        alignment=TA_LEFT,
+        spaceAfter=7,
+    ))
+
+    estilos.add(ParagraphStyle(
+        name="ListaInforme",
+        parent=estilos["BodyText"],
+        fontSize=9.5,
+        leading=14,
+        leftIndent=15,
+        firstLineIndent=-8,
+        spaceAfter=4,
+    ))
+
+    contenido = []
+
+    # Título inicial
+    contenido.append(Paragraph(
+        "INFORME DE ANÁLISIS TÁCTICO",
+        estilos["TituloInforme"]
+    ))
+
+    contenido.append(Spacer(1, 0.3 * cm))
+
+    # Convertir Markdown básico a elementos PDF
+    for linea in texto.splitlines():
+
+        linea = linea.strip()
+
+        if not linea:
+            contenido.append(Spacer(1, 0.12 * cm))
+            continue
+
+        # Encabezados Markdown
+        if linea.startswith("### "):
+            titulo = escape(linea[4:].strip())
+            contenido.append(
+                Paragraph(titulo, estilos["Encabezado3"])
+            )
+            continue
+
+        if linea.startswith("## "):
+            titulo = escape(linea[3:].strip())
+            contenido.append(
+                Paragraph(titulo, estilos["Encabezado2"])
+            )
+            continue
+
+        if linea.startswith("# "):
+            titulo = escape(linea[2:].strip())
+            contenido.append(
+                Paragraph(titulo, estilos["Encabezado1"])
+            )
+            continue
+
+        # Separadores Markdown
+        if linea in ("---", "***", "___"):
+            contenido.append(Spacer(1, 0.2 * cm))
+            continue
+
+        # Convertir negritas
+        linea = escape(linea)
+        linea = re.sub(
+            r"\*\*(.+?)\*\*",
+            r"<b>\1</b>",
+            linea
+        )
+
+        # Convertir cursivas
+        linea = re.sub(
+            r"\*(.+?)\*",
+            r"<i>\1</i>",
+            linea
+        )
+
+        # Listas con guiones
+        if linea.startswith("- ") or linea.startswith("* "):
+            linea = "• " + linea[2:]
+            contenido.append(
+                Paragraph(linea, estilos["ListaInforme"])
+            )
+            continue
+
+        # Listas numeradas
+        if re.match(r"^\d+[.)]\s+", linea):
+            contenido.append(
+                Paragraph(linea, estilos["ListaInforme"])
+            )
+            continue
+
+        # Párrafo normal
+        contenido.append(
+            Paragraph(linea, estilos["TextoInforme"])
+        )
+
+    # Añadir las figuras generadas por el modelo de análisis
+    figuras = (
+        ("heatmap.png", "Mapa de calor de las posiciones"),
+        ("trayectoria.png", "Trayectoria del jugador"),
+        ("velocidad.png", "Velocidad del jugador"),
+        ("zonas.png", "Ocupación de las zonas del campo"),
+        ("trayectoria_velocidad.png", "Trayectoria según velocidad"),
+        ("sprints.png", "Sprints detectados"),
+    )
+
+    if carpeta_figuras is not None:
+
+        carpeta = Path(carpeta_figuras)
+
+        contenido.append(PageBreak())
+        contenido.append(
+            Paragraph(
+                "FIGURAS DEL ANÁLISIS",
+                estilos["Encabezado1"]
+            )
+        )
+
+        encontradas = 0
+
+        for nombre, descripcion in figuras:
+
+            ruta_imagen = carpeta / nombre
+
+            if not ruta_imagen.is_file():
+                continue
+
+            encontradas += 1
+
+            contenido.append(
+                Paragraph(
+                    escape(descripcion),
+                    estilos["Encabezado2"]
+                )
+            )
+
+            imagen = Image(str(ruta_imagen))
+
+            # Ajustar la imagen al ancho y alto útil de una página A4
+            ancho_max = A4[0] - 4 * cm
+            alto_max = A4[1] - 5 * cm
+
+            proporcion = min(
+                ancho_max / imagen.imageWidth,
+                alto_max / imagen.imageHeight,
+                1
+            )
+
+            imagen.drawWidth = imagen.imageWidth * proporcion
+            imagen.drawHeight = imagen.imageHeight * proporcion
+
+            contenido.append(
+                KeepTogether([
+                    imagen,
+                    Spacer(1, 0.4 * cm)
+                ])
+            )
+
+        if encontradas == 0:
+            contenido.append(
+                Paragraph(
+                    "No se encontraron imágenes en la carpeta de figuras.",
+                    estilos["TextoInforme"]
+                )
+            )
+
+    # Generar PDF
+    documento.build(contenido)
+
+    if not ruta_pdf.is_file():
+        raise RuntimeError("No se ha podido generar el PDF")
+
+    return str(ruta_pdf)
