@@ -24,10 +24,12 @@ mplsoccer
 # anthropic
 # openai
 # ollama
+reportlab
 
 # Notebooks y pruebas
 ipykernel
 pytest
+
 
 # Demo (opcional)
 # gradio
