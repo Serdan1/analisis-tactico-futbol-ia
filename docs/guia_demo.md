@@ -134,6 +134,49 @@ python main.py --video data/clips/2e57b9_0.mp4 --clic --desde jugador
 
 ---
 
+## 4 bis. Si el profesor trae su propio vídeo
+
+El profesor traerá un vídeo de ~40 s, 1920 × 1080 y 25 fotogramas/s: el mismo formato que nuestro clip, así que
+el sistema lo procesa igual. Lo único distinto es que **la parte lenta (fases 1-3) no está hecha**: con
+`--desde jugador` daría `Falta ... equipos.csv`. Tarda unos **3,5 minutos**, más que el hueco de la demo, así que
+se lanza **al empezar la presentación** y trabaja mientras hablamos.
+
+**Nada más recibirlo** (portátil enchufado a la corriente):
+
+```powershell
+copy <ruta del vídeo del profesor> data\clips\profesor.mp4
+python tools\comprobar_video.py --video data/clips/profesor.mp4
+python main.py --video data/clips/profesor.mp4 --desde video --hasta equipos --rapido
+```
+
+`comprobar_video.py` tarda unos segundos: dice si OpenCV lo lee entero, su formato y cuánto tardará la parte
+lenta. Si dice que no se puede abrir (códec H.265), se convierte con
+`ffmpeg -i <vídeo> -c:v libx264 -crf 18 data\clips\profesor.mp4`.
+
+Al terminar, mirar lo que imprime: el **% de fotogramas con homografía válida** y si encontró **hacia dónde ataca
+cada equipo**. Si no lo encontró, en la demo se añade `--ataca_izquierda` o `--ataca_derecha`.
+
+**En la demo** (igual que con nuestro clip):
+
+```powershell
+ollama run llama3.1 "hola"
+python main.py --video data/clips/profesor.mp4 --clic --desde jugador
+explorer outputs\profesor\figuras
+notepad outputs\profesor\informe.md
+```
+
+| Si pasa esto | Qué hacer |
+|---|---|
+| En la ventana del clic no está el jugador que queremos (primer plano, repetición) | `Esc` y repetir con `--frame_inicio N` (N = segundo × 25) |
+| La homografía es válida en menos del 80 % | Seguir: el informe ya lo avisa. Explicarlo: «son planos sin líneas del campo» |
+| El campo no mide 105 × 68 y lo sabemos | Repetir la parte lenta con `--campo LARGOxANCHO` |
+| No da tiempo a la parte lenta | Hacer la demo con nuestro clip y dejar el del profesor terminando para enseñarlo al final |
+
+**Ensayo antes del jueves:** hacer todo esto con un clip que el portátil nunca haya procesado
+(`data/clips/08fd33_0.mp4` sin su carpeta en `outputs/`), cronometrando.
+
+---
+
 ## 5. Preguntas que pueden hacer durante la demo
 
 - **¿Por qué no procesáis el vídeo en directo?** Porque YOLO a 1280 px tarda unos 3 minutos por cada 30 s
